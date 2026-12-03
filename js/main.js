@@ -24,6 +24,9 @@ const LIGHTING = {
   day: { bg: 0xdfeef5, hemi: 0.85, hemiSky: 0xbdd7ea, sun: 0xfff2dd, sunI: 2.4, sunPos: [4, 6, 3], exposure: 1.0, lamps: false },
   sunset: { bg: 0xf6c489, hemi: 0.4, hemiSky: 0xffd9a0, sun: 0xff9a3c, sunI: 1.8, sunPos: [-5, 2.2, 2.5], exposure: 1.0, lamps: false },
   night: { bg: 0x141c2e, hemi: 0.14, hemiSky: 0x2a3a5f, sun: 0x8fb2ff, sunI: 0.3, sunPos: [3, 5, -2], exposure: 0.95, lamps: true },
+  // Kiroween: violet moonlight, lamps on for warm candle-like contrast,
+  // jack-o'-lantern faces glow (see setPumpkinGlow).
+  haunted: { bg: 0x0d0a1e, hemi: 0.16, hemiSky: 0x8a7bff, sun: 0xa78bff, sunI: 0.5, sunPos: [3, 5, -2], exposure: 1.0, lamps: true, pumpkinGlow: true },
 };
 
 const state = {
@@ -255,6 +258,8 @@ function addItem(type, opts = {}) {
   clampToRoom(g);
   scene.add(g);
   state.items.push(g);
+  // A pumpkin added while Haunted Night is active glows right away.
+  if (g.userData.pumpkinGlow && state.lighting === 'haunted') setPumpkinGlow(true);
   updateCount();
   saveToStorage();
   return g;
@@ -375,6 +380,16 @@ function setLamps(on, silent = false) {
   if (!silent) saveToStorage();
 }
 
+function setPumpkinGlow(on) {
+  state.items.forEach((it) => {
+    if (it.userData.pumpkinGlow) {
+      it.userData.pumpkinGlow.visible = on;
+      it.userData.pumpkinGlow.intensity = on ? 3 : 0;
+      if (it.userData.faceMat) it.userData.faceMat.emissiveIntensity = on ? 1.8 : 0;
+    }
+  });
+}
+
 function setShadows(on, silent = false) {
   state.shadows = on;
   renderer.shadowMap.enabled = on;
@@ -398,6 +413,7 @@ function setLighting(key, silent = false) {
   document.querySelectorAll('#lighting-options .btn').forEach((el) =>
     el.classList.toggle('active', el.dataset.light === key));
   setLamps(p.lamps, true);
+  setPumpkinGlow(!!p.pumpkinGlow);
   if (!silent) saveToStorage();
 }
 

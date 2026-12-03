@@ -236,6 +236,70 @@ function makePlant() {
   return finish(g, 'plant', 'Potted Plant', [potMat], { radius: 0.35 });
 }
 
+// ---- Jack-o'-lantern: squashed ridged sphere, carved face that glows ----
+function makePumpkin() {
+  const g = new THREE.Group();
+  const skinMat = std(0xe07b1f, 0.8);
+  // Ridged body: sphere radius modulated into 10 lobes, then squashed.
+  const geo = new THREE.SphereGeometry(0.28, 48, 32);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const theta = Math.atan2(v.z, v.x);
+    const r = 1 + 0.05 * Math.cos(theta * 10);
+    v.x *= r; v.z *= r;
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, skinMat);
+  body.scale.y = 0.78;
+  body.position.y = 0.22;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  // Stem: short tapered cylinder, slightly tilted
+  const stem = cyl(0.02, 0.045, 0.12, std(0x5a7a33, 0.9), 0.02, 0.47, 0, 12);
+  stem.rotation.z = -0.25;
+  g.add(stem);
+  // Carved face: triangle eyes + jagged grin. Emissive orange; the face
+  // glows when the Haunted Night lighting preset is on (see setPumpkinGlow
+  // in main.js). Face pieces sit just proud of the ridged surface.
+  const faceMat = new THREE.MeshStandardMaterial({
+    color: 0x1a0d00, roughness: 0.9, emissive: 0xff8c1a, emissiveIntensity: 0,
+  });
+  function tri(w, h) {
+    const s = new THREE.Shape();
+    s.moveTo(-w / 2, h / 2); s.lineTo(w / 2, h / 2); s.lineTo(0, -h / 2); s.closePath();
+    return new THREE.ShapeGeometry(s);
+  }
+  const eyeL = new THREE.Mesh(tri(0.075, 0.07), faceMat);
+  eyeL.position.set(-0.11, 0.3, 0.28);
+  eyeL.rotation.y = -0.3;
+  g.add(eyeL);
+  const eyeR = new THREE.Mesh(tri(0.075, 0.07), faceMat);
+  eyeR.position.set(0.11, 0.3, 0.28);
+  eyeR.rotation.y = 0.3;
+  g.add(eyeR);
+  // Jagged grin
+  const mouth = new THREE.Shape();
+  mouth.moveTo(-0.13, 0.03);
+  mouth.lineTo(-0.08, -0.04); mouth.lineTo(-0.03, 0.01); mouth.lineTo(0.02, -0.04);
+  mouth.lineTo(0.07, 0.01); mouth.lineTo(0.13, 0.03); mouth.lineTo(0.10, 0.055);
+  mouth.lineTo(0.05, 0.02); mouth.lineTo(0, 0.055); mouth.lineTo(-0.05, 0.02);
+  mouth.lineTo(-0.10, 0.055);
+  mouth.closePath();
+  const mouthMesh = new THREE.Mesh(new THREE.ShapeGeometry(mouth), faceMat);
+  mouthMesh.position.set(0, 0.19, 0.29);
+  g.add(mouthMesh);
+  // Warm glow spilling out of the carved face
+  const glow = new THREE.PointLight(0xff8c1a, 0, 2.5, 1.6);
+  glow.position.set(0, 0.25, 0.2);
+  glow.visible = false;
+  g.add(glow);
+  return finish(g, 'pumpkin', "Jack-o'-Lantern", [skinMat], { radius: 0.35, pumpkinGlow: glow, faceMat });
+}
+
 export const FACTORIES = {
   'sofa': makeSofa,
   'armchair': makeArmchair,
@@ -248,6 +312,7 @@ export const FACTORIES = {
   'bed': makeBed,
   'desk-set': makeDeskSet,
   'plant': makePlant,
+  'pumpkin': makePumpkin,
 };
 
 // Catalog metadata used to render the left panel (accent color is the button thumb).
@@ -263,4 +328,5 @@ export const CATALOG = [
   { type: 'bed', name: 'Bed', dims: '1.6 × 2.1 m', color: '#7a8ba8' },
   { type: 'desk-set', name: 'Desk + Chair', dims: '1.4 × 0.7 m', color: '#8a6a45' },
   { type: 'plant', name: 'Potted Plant', dims: '0.35 m wide', color: '#4a8a3f' },
+  { type: 'pumpkin', name: "Jack-o'-Lantern", dims: '0.55 m wide', color: '#e07b1f' },
 ];

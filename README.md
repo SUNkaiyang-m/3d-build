@@ -8,9 +8,10 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
 
 ## Features
 
-- **11-piece furniture catalog** — sofa, armchair, coffee table, rug, floor
+- **12-piece furniture catalog** — sofa, armchair, coffee table, rug, floor
   lamp, bookshelf, TV + stand, dining table + 4 chairs, bed, desk + office
-  chair, potted plant. All built from Three.js primitives (no model files).
+  chair, potted plant, jack-o'-lantern. All built from Three.js primitives
+  (no model files).
 - **Drag to move** — click any item to select it, drag it across the floor
   (clamped inside the room, orbit disabled while dragging).
 - **Rotate / duplicate / delete** — 45° steps, `R` key rotates,
@@ -18,8 +19,9 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
 - **Properties panel** — position X/Z sliders, rotation slider, color
   swatches for the selected item.
 - **Room customization** — 7 wall colors, 4 floor materials (light wood,
-  dark wood, tile, carpet), Day / Sunset / Night lighting presets, floor
-  lamp on/off, soft shadows toggle.
+  dark wood, tile, carpet), Day / Sunset / Night / Haunted Night lighting
+  presets, floor lamp on/off, soft shadows toggle. The Haunted Night preset
+  (violet moonlight + warm lamp glow) makes jack-o'-lantern faces glow.
 - **One-click layouts** — Living Room, Bedroom, Office presets.
 - **Persistence** — auto-save to localStorage, explicit Save/Load, export
   layout as JSON, import a layout JSON file, Clear All.

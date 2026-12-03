@@ -34,5 +34,11 @@
 - [x] 15. Verification: serve with `python3 -m http.server`, screenshot with
       meta-chromium via CDP, zero console errors, exercise add / drag /
       wall color / lighting preset.
+- [x] 17. Halloween (Kiroween Costume Contest): "Haunted Night" lighting
+      preset (violet moonlight + warm floor-lamp glow, jack-o'-lantern
+      faces glow) and a procedural jack-o'-lantern in the catalog (ridged
+      squashed sphere, stem, carved emissive face). Behaves like any other
+      furniture item: add / drag / rotate / duplicate / delete / recolor,
+      saved in JSON layouts.
 - [ ] 16. (Parent agent) Push to public GitHub repo with `/.kiro` at root,
       enable GitHub Pages, record <3 min demo video, fill Devpost form.
