@@ -1,1 +1,4 @@
 verify/
+node_modules/
+# recording work files (raw video, exported layout, logs)
+demo-video/out/
