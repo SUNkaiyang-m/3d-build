@@ -31,7 +31,7 @@ js/textures.js        # procedural canvas textures (wood planks, tile)
 - **Dragging:** pointerdown on an item selects it and disables OrbitControls
   (handler registered before OrbitControls is constructed, so it runs first);
   after a 6 px threshold, pointermove raycasts to the y=0 plane and moves the
-  item, clamped by `userData.radius`. pointerup re-enables controls and
+  item, clamped by its rotated footprint (`userData.bounds`). pointerup re-enables controls and
   auto-saves.
 - **State:** single `state` object (items, selected, wallColor, floor,
   lighting, lampsOn, shadows). Every mutation calls `saveToStorage()`.
@@ -92,8 +92,13 @@ rejected with a toast and leaves the room unchanged.
   before OrbitControls exists, so it can disable orbiting before OrbitControls
   sees the event; dragging only starts after a 6 px move threshold, so a
   plain click still selects without moving.
-- **Clamping by radius:** each item stores a bounding radius; positions are
-  clamped to the room minus that radius, which keeps every footprint inside
-  the walls even after rotation.
+- **Clamping by footprint:** each item stores its local floor bounds
+  (`userData.bounds`, which need not be centered, e.g. desk + chair). Drag,
+  sliders, rotation and placement rotate those bounds by the item's current
+  angle and clamp the position so the whole footprint stays inside the walls.
+- **Camera floor limit:** the orbit target is clamped to y ≥ 0 (and near the
+  room) every frame, so panning cannot drag the camera below the floor.
+- **Import validation first:** a layout is fully validated before the room is
+  cleared, so an invalid file leaves the room unchanged.
 - **Auto-save:** every mutation writes localStorage, so a refresh never loses
   work; explicit Save is kept for user confidence.

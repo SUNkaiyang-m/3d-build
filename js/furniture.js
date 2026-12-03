@@ -1,7 +1,8 @@
 // Furniture catalog: every item is a THREE.Group built from primitives.
 // Each factory returns a group whose userData holds:
 //   type, name, colorables (materials recolored by the color swatches),
-//   lampLight (PointLight, only for the floor lamp), radius (drag clamp).
+//   lampLight (PointLight, only for the floor lamp), bounds (local floor
+//   footprint, used to keep the item inside the room).
 import * as THREE from 'three';
 
 function std(color, roughness = 0.85, metalness = 0) {
@@ -36,8 +37,10 @@ function finish(group, type, name, colorables, extra = {}) {
   group.userData = { type, name, colorables, radius: 0.6, ...extra };
   group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   // True AABB half extents (unrotated) for placement / overlap checks.
-  // radius (max half extent) stays the rotation-safe value used for clamping.
+  // Clamping to the room uses `bounds` rotated by the item's angle (main.js).
   const bb = new THREE.Box3().setFromObject(group);
+  // Local footprint on the floor (not always centered on the origin, e.g. desk + chair).
+  group.userData.bounds = { minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z };
   group.userData.halfW = (bb.max.x - bb.min.x) / 2;
   group.userData.halfD = (bb.max.z - bb.min.z) / 2;
   group.userData.radius = Math.max(group.userData.halfW, group.userData.halfD);
@@ -73,6 +76,10 @@ function makeArmchair() {
   g.add(box(0.2, 0.28, 0.9, fabric, -0.38, 0.6, 0));
   g.add(box(0.2, 0.28, 0.9, fabric, 0.38, 0.6, 0));
   g.add(box(0.6, 0.13, 0.68, cushionMat, 0, 0.52, 0.04));
+  // legs: the seat base starts at y = 0.105, so the legs carry it down to the floor
+  const dark = std(0x3d3d3d, 0.9);
+  [[-0.42, -0.38], [0.42, -0.38], [-0.42, 0.38], [0.42, 0.38]].forEach(([x, z]) =>
+    g.add(cyl(0.03, 0.03, 0.105, dark, x, 0.0525, z)));
   return finish(g, 'armchair', 'Armchair', [fabric, cushionMat], { radius: 0.65 });
 }
 

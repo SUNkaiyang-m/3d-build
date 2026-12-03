@@ -192,9 +192,7 @@ canvas.addEventListener('pointermove', (e) => {
     const p = new THREE.Vector3();
     if (raycaster.ray.intersectPlane(dragPlane, p)) {
       p.add(dragOffset);
-      const r = dragCandidate.userData.radius || 0.5;
-      dragCandidate.position.x = THREE.MathUtils.clamp(p.x, -ROOM.w / 2 + r, ROOM.w / 2 - r);
-      dragCandidate.position.z = THREE.MathUtils.clamp(p.z, -ROOM.d / 2 + r, ROOM.d / 2 - r);
+      clampXZ(dragCandidate, p.x, p.z);
       updateSelBox();
       refreshItemPanel();
     }
@@ -240,10 +238,30 @@ function select(item) {
 }
 
 // ---------- Furniture operations ----------
+// World-space extents of an item's footprint relative to its position, for
+// its current rotation (rotates the 4 corners of the local floor rectangle).
+function footprintOffsets(bounds, rotY) {
+  const c = Math.cos(rotY), s = Math.sin(rotY);
+  const f = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (const x of [bounds.minX, bounds.maxX]) {
+    for (const z of [bounds.minZ, bounds.maxZ]) {
+      const wx = x * c + z * s, wz = -x * s + z * c;
+      f.minX = Math.min(f.minX, wx); f.maxX = Math.max(f.maxX, wx);
+      f.minZ = Math.min(f.minZ, wz); f.maxZ = Math.max(f.maxZ, wz);
+    }
+  }
+  return f;
+}
+
+// Move an item to (x, z), clamped so its whole footprint stays inside the room.
+function clampXZ(item, x, z) {
+  const f = footprintOffsets(item.userData.bounds, item.rotation.y);
+  item.position.x = THREE.MathUtils.clamp(x, -ROOM.w / 2 - f.minX, ROOM.w / 2 - f.maxX);
+  item.position.z = THREE.MathUtils.clamp(z, -ROOM.d / 2 - f.minZ, ROOM.d / 2 - f.maxZ);
+}
+
 function clampToRoom(item) {
-  const r = item.userData.radius || 0.5;
-  item.position.x = THREE.MathUtils.clamp(item.position.x, -ROOM.w / 2 + r, ROOM.w / 2 - r);
-  item.position.z = THREE.MathUtils.clamp(item.position.z, -ROOM.d / 2 + r, ROOM.d / 2 - r);
+  clampXZ(item, item.position.x, item.position.z);
 }
 
 function addItem(type, opts = {}) {
@@ -256,6 +274,7 @@ function addItem(type, opts = {}) {
   if (opts.color) applyColorToGroup(g, opts.color);
   else g.userData.color = null;
   clampToRoom(g);
+  applyLampState(g);
   scene.add(g);
   state.items.push(g);
   // A pumpkin added while Haunted Night is active glows right away.
@@ -285,21 +304,24 @@ function removeItem(item) {
   saveToStorage();
 }
 
-function findFreeSpot(radius) {
-  // Grid scan for the first spot whose AABB does not overlap existing
-  // furniture. Rugs are not obstacles — furniture sits on top of them.
-  // If the room is too full for a clean spot, fall back to the spot with the
-  // smallest total overlap area instead of the room center.
-  const step = 0.4;
-  const hw = radius, hd = radius; // spawn rotation is 0; use the bounding square
+function findFreeSpot(b) {
+  // Grid scan for the first spot whose footprint (local bounds b, spawned at
+  // rotation 0) does not overlap existing furniture, using each existing
+  // item's rotated footprint. Rugs are not obstacles — furniture sits on top
+  // of them. If the room is too full for a clean spot, fall back to the spot
+  // with the smallest total overlap area instead of the room center.
+  const step = 0.2, gap = 0.05;
+  const rects = state.items.filter((it) => it.userData.type !== 'rug').map((it) => {
+    const f = footprintOffsets(it.userData.bounds, it.rotation.y);
+    return { minX: it.position.x + f.minX, maxX: it.position.x + f.maxX, minZ: it.position.z + f.minZ, maxZ: it.position.z + f.maxZ };
+  });
   let best = null, bestScore = Infinity;
-  for (let z = -ROOM.d / 2 + hd; z <= ROOM.d / 2 - hd + 0.01; z += step) {
-    for (let x = -ROOM.w / 2 + hw; x <= ROOM.w / 2 - hw + 0.01; x += step) {
+  for (let z = -ROOM.d / 2 - b.minZ; z <= ROOM.d / 2 - b.maxZ + 0.01; z += step) {
+    for (let x = -ROOM.w / 2 - b.minX; x <= ROOM.w / 2 - b.maxX + 0.01; x += step) {
       let score = 0;
-      for (const it of state.items) {
-        if (it.userData.type === 'rug') continue;
-        const ox = (it.userData.halfW + hw + 0.05) - Math.abs(it.position.x - x);
-        const oz = (it.userData.halfD + hd + 0.05) - Math.abs(it.position.z - z);
+      for (const r of rects) {
+        const ox = Math.min(x + b.maxX, r.maxX) - Math.max(x + b.minX, r.minX) + gap;
+        const oz = Math.min(z + b.maxZ, r.maxZ) - Math.max(z + b.minZ, r.minZ) + gap;
         if (ox > 0 && oz > 0) score += ox * oz;
       }
       if (score === 0) return { x: +x.toFixed(2), z: +z.toFixed(2) };
@@ -313,6 +335,7 @@ function rotateSelected() {
   if (!state.selected) return;
   state.selected.rotation.y += Math.PI / 4;
   state.selected.rotation.y = Math.round(state.selected.rotation.y / (Math.PI / 4)) * (Math.PI / 4);
+  clampToRoom(state.selected); // a rotated footprint may reach further
   updateSelBox();
   refreshItemPanel();
   saveToStorage();
@@ -367,15 +390,19 @@ function setFloor(key, silent = false) {
   if (!silent) saveToStorage();
 }
 
+// Match one item's lamp (if it has one) to state.lampsOn. Also called for
+// every newly added item, so lamps added later follow the current setting.
+function applyLampState(it) {
+  if (!it.userData.lampLight) return;
+  const on = state.lampsOn;
+  it.userData.lampLight.visible = on;
+  it.userData.lampLight.intensity = on ? 14 : 0;
+  if (it.userData.shadeMat) it.userData.shadeMat.emissiveIntensity = on ? 0.9 : 0;
+}
+
 function setLamps(on, silent = false) {
   state.lampsOn = on;
-  state.items.forEach((it) => {
-    if (it.userData.lampLight) {
-      it.userData.lampLight.visible = on;
-      it.userData.lampLight.intensity = on ? 14 : 0;
-      if (it.userData.shadeMat) it.userData.shadeMat.emissiveIntensity = on ? 0.9 : 0;
-    }
-  });
+  state.items.forEach(applyLampState);
   document.getElementById('toggle-lamps').checked = on;
   if (!silent) saveToStorage();
 }
@@ -446,8 +473,33 @@ function serialize() {
   };
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const FLOOR_KEYS = ['light-wood', 'dark-wood', 'tile', 'carpet'];
+
+// Throws an Error with a user-facing reason if the layout is not valid.
+// Runs before anything in the room is touched, so a bad file changes nothing.
+function validateLayout(data) {
+  const fail = (why) => { throw new Error(why); };
+  const isHex = (v) => typeof v === 'string' && HEX_COLOR.test(v);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail('not a layout object');
+  if (!Array.isArray(data.items)) fail('missing "items" list');
+  data.items.forEach((it, i) => {
+    const n = 'item ' + (i + 1);
+    if (!it || typeof it !== 'object') fail(n + ' is not an object');
+    if (typeof it.type !== 'string' || !Object.hasOwn(FACTORIES, it.type)) fail(n + ' has an unknown type');
+    if (!Number.isFinite(it.x) || !Number.isFinite(it.z)) fail(n + ' has an invalid x/z position');
+    if (it.rotation != null && !Number.isFinite(it.rotation)) fail(n + ' has an invalid rotation');
+    if (it.color != null && !isHex(it.color)) fail(n + ' has an invalid color');
+  });
+  if (data.wallColor != null && !isHex(data.wallColor)) fail('invalid wall color');
+  if (data.floor != null && !FLOOR_KEYS.includes(data.floor)) fail('unknown floor type');
+  if (data.lighting != null && !Object.hasOwn(LIGHTING, data.lighting)) fail('unknown lighting preset');
+  if (data.lampsOn != null && typeof data.lampsOn !== 'boolean') fail('invalid lampsOn value');
+  if (data.shadows != null && typeof data.shadows !== 'boolean') fail('invalid shadows value');
+}
+
 function applyLayout(data) {
-  if (!data || !Array.isArray(data.items)) throw new Error('Invalid layout file');
+  validateLayout(data);
   clearAll(true);
   if (data.wallColor) setWallColor(data.wallColor, true);
   if (data.floor) setFloor(data.floor, true);
@@ -455,9 +507,7 @@ function applyLayout(data) {
   if (typeof data.lampsOn === 'boolean') setLamps(data.lampsOn, true);
   if (typeof data.shadows === 'boolean') setShadows(data.shadows, true);
   data.items.forEach((it) => {
-    if (FACTORIES[it.type] && Number.isFinite(it.x) && Number.isFinite(it.z)) {
-      addItem(it.type, { x: it.x, z: it.z, rotation: it.rotation || 0, color: it.color || undefined });
-    }
+    addItem(it.type, { x: it.x, z: it.z, rotation: it.rotation || 0, color: it.color || undefined });
   });
   saveToStorage();
 }
@@ -543,9 +593,9 @@ CATALOG.forEach((entry) => {
   btn.addEventListener('click', () => {
     const factory = FACTORIES[entry.type];
     const probe = factory();
-    const radius = probe.userData.radius || 0.5;
+    const bounds = probe.userData.bounds;
     probe.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else if (o.material) o.material.dispose(); } });
-    const spot = findFreeSpot(radius);
+    const spot = findFreeSpot(bounds);
     const item = addItem(entry.type, { x: spot.x, z: spot.z, rotation: 0 });
     if (item) { select(item); showToast(entry.name + ' added'); }
   });
@@ -569,8 +619,11 @@ document.getElementById('import-file').addEventListener('change', (e) => {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    try { applyLayout(JSON.parse(reader.result)); showToast('Layout imported: ' + file.name); }
-    catch (err) { showToast('Could not import: invalid layout file'); }
+    let data;
+    try { data = JSON.parse(reader.result); }
+    catch (err) { showToast('Could not import: file is not valid JSON'); return; }
+    try { applyLayout(data); showToast('Layout imported: ' + file.name); }
+    catch (err) { showToast('Could not import: ' + err.message); }
   };
   reader.readAsText(file);
   e.target.value = '';
@@ -594,25 +647,31 @@ document.getElementById('btn-delete').addEventListener('click', () => {
 });
 document.getElementById('pos-x').addEventListener('input', (e) => {
   if (!state.selected) return;
-  state.selected.position.x = THREE.MathUtils.clamp(parseFloat(e.target.value), -ROOM.w / 2 + (state.selected.userData.radius || 0.5), ROOM.w / 2 - (state.selected.userData.radius || 0.5));
+  clampXZ(state.selected, parseFloat(e.target.value), state.selected.position.z);
   updateSelBox(); refreshItemPanel();
 });
 document.getElementById('pos-x').addEventListener('change', saveToStorage);
 document.getElementById('pos-z').addEventListener('input', (e) => {
   if (!state.selected) return;
-  state.selected.position.z = THREE.MathUtils.clamp(parseFloat(e.target.value), -ROOM.d / 2 + (state.selected.userData.radius || 0.5), ROOM.d / 2 - (state.selected.userData.radius || 0.5));
+  clampXZ(state.selected, state.selected.position.x, parseFloat(e.target.value));
   updateSelBox(); refreshItemPanel();
 });
 document.getElementById('pos-z').addEventListener('change', saveToStorage);
 document.getElementById('rot-slider').addEventListener('input', (e) => {
   if (!state.selected) return;
   state.selected.rotation.y = THREE.MathUtils.degToRad(parseInt(e.target.value, 10));
+  clampToRoom(state.selected);
   updateSelBox(); refreshItemPanel();
 });
 document.getElementById('rot-slider').addEventListener('change', saveToStorage);
 
 window.addEventListener('keydown', (e) => {
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  // Skip shortcuts only while typing text; sliders and checkboxes keep focus
+  // after use and must not swallow R / Delete / Esc.
+  const t = e.target;
+  const typing = t && (t.tagName === 'TEXTAREA' || t.isContentEditable ||
+    (t.tagName === 'INPUT' && !['range', 'checkbox', 'file', 'button'].includes(t.type)));
+  if (typing) return;
   if ((e.key === 'r' || e.key === 'R') && state.selected) rotateSelected();
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected) {
     const n = state.selected.userData.name;
@@ -626,8 +685,9 @@ window.addEventListener('keydown', (e) => {
 setWallColor(state.wallColor, true);
 setFloor(state.floor, true);
 setLighting(state.lighting, true);
+// The living-room preset is only for a first visit; a saved empty room stays empty.
 const saved = loadFromStorage();
-if (saved && Array.isArray(saved.items) && saved.items.length) {
+if (saved) {
   try { applyLayout(saved); } catch (e) { applyPreset('living', true); }
 } else {
   applyPreset('living', true);
@@ -639,7 +699,18 @@ select(null);
 window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls };
 
 // ---------- Render loop ----------
+// Panning moves the orbit target; keep it near the room and never below the
+// floor. With maxPolarAngle < 90° this keeps the camera above y = 0 too.
+const TARGET_MIN = new THREE.Vector3(-4, 0, -4);
+const TARGET_MAX = new THREE.Vector3(4, 2, 4);
+const panFix = new THREE.Vector3();
+
 renderer.setAnimationLoop(() => {
   controls.update();
+  panFix.copy(controls.target).clamp(TARGET_MIN, TARGET_MAX).sub(controls.target);
+  if (panFix.lengthSq() > 0) {
+    controls.target.add(panFix);
+    camera.position.add(panFix);
+  }
   renderer.render(scene, camera);
 });
