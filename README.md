@@ -1,0 +1,80 @@
+# 3D Build — Room Designer
+
+A browser-based 3D room designer. Furnish a 6 m × 5 m room with procedural
+3D furniture, drag pieces around, change wall colors, floors and lighting,
+and save or share your layout as JSON.
+
+Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
+
+## Features
+
+- **11-piece furniture catalog** — sofa, armchair, coffee table, rug, floor
+  lamp, bookshelf, TV + stand, dining table + 4 chairs, bed, desk + office
+  chair, potted plant. All built from Three.js primitives (no model files).
+- **Drag to move** — click any item to select it, drag it across the floor
+  (clamped inside the room, orbit disabled while dragging).
+- **Rotate / duplicate / delete** — 45° steps, `R` key rotates,
+  `Delete` removes, `Esc` deselects.
+- **Properties panel** — position X/Z sliders, rotation slider, color
+  swatches for the selected item.
+- **Room customization** — 7 wall colors, 4 floor materials (light wood,
+  dark wood, tile, carpet), Day / Sunset / Night lighting presets, floor
+  lamp on/off, soft shadows toggle.
+- **One-click layouts** — Living Room, Bedroom, Office presets.
+- **Persistence** — auto-save to localStorage, explicit Save/Load, export
+  layout as JSON, import a layout JSON file, Clear All.
+- **Live item counter** in the toolbar.
+
+## Tech stack
+
+- [Three.js](https://threejs.org/) r160 via CDN import map
+  (`three@0.160.0`, `OrbitControls` from `three/addons/`)
+- Vanilla ES modules — no framework, no bundler, no backend
+- Procedural canvas textures for wood and tile floors
+
+## Run locally
+
+Any static file server works. From the project root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000 in Chrome (or any modern browser).
+
+## Deploy
+
+It is plain static files — copy the whole folder to GitHub Pages, Netlify,
+Vercel, or any static host. No build step, no environment variables.
+
+## Kiro usage
+
+This project was built with **Kiro**:
+
+- **Specs** (`.kiro/specs/3d-room-designer/`): `requirements.md` (numbered
+  requirements with acceptance criteria), `design.md` (architecture,
+  modules, data model), `tasks.md` (implementation checklist) — the app was
+  built by working through the spec, task by task.
+- **Steering** (`.kiro/steering/product.md`): product overview, principles
+  and out-of-scope boundaries that guided feature decisions (e.g. "every
+  control must work, no placeholders").
+- The `/.kiro` directory is part of the repo, as required by the hackathon.
+
+## Project structure
+
+```
+index.html
+css/styles.css
+js/
+  main.js        # scene, room, lights, selection/drag, UI, persistence
+  furniture.js   # procedural furniture factories + catalog metadata
+  presets.js     # living / bedroom / office layouts
+  textures.js    # procedural wood + tile canvas textures
+.kiro/
+  specs/3d-room-designer/  # requirements.md, design.md, tasks.md
+  steering/product.md
+```
+
+## License
+
+MIT — see `LICENSE`.

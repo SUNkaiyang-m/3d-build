@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Build — Room Designer</title>
+<link rel="stylesheet" href="css/styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <span class="logo">3D Build</span>
+      <span class="tagline">Room Designer</span>
+    </div>
+    <div class="toolbar-group" id="preset-group">
+      <span class="group-label">Layouts</span>
+      <button class="btn" data-preset="living" title="Furnish as a living room">Living Room</button>
+      <button class="btn" data-preset="bedroom" title="Furnish as a bedroom">Bedroom</button>
+      <button class="btn" data-preset="office" title="Furnish as an office">Office</button>
+    </div>
+    <div class="toolbar-group">
+      <button class="btn" id="btn-save" title="Save layout to this browser">Save</button>
+      <button class="btn" id="btn-load" title="Load the saved layout">Load</button>
+      <button class="btn" id="btn-export" title="Download layout as a JSON file">Export JSON</button>
+      <button class="btn" id="btn-import" title="Import a layout JSON file">Import JSON</button>
+      <button class="btn danger" id="btn-clear" title="Remove all furniture">Clear All</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+    <div class="toolbar-group">
+      <span class="count-badge" id="item-count" title="Furniture items in the room">Items: 0</span>
+    </div>
+  </header>
+
+  <div id="workspace">
+    <aside id="catalog-panel">
+      <h2>Catalog</h2>
+      <p class="panel-hint">Click an item to add it to the room.</p>
+      <div id="catalog-grid"></div>
+      <div class="panel-section">
+        <h3>Tips</h3>
+        <ul class="tips">
+          <li>Drag an item on the floor to move it.</li>
+          <li>Press <kbd>R</kbd> to rotate the selected item 45&deg;.</li>
+          <li>Click empty floor space to deselect.</li>
+          <li>Scroll to zoom, right-drag to pan.</li>
+        </ul>
+      </div>
+    </aside>
+
+    <main id="viewport">
+      <canvas id="scene-canvas"></canvas>
+      <div id="toast" class="hidden"></div>
+    </main>
+
+    <aside id="props-panel">
+      <h2>Properties</h2>
+
+      <section id="item-props" class="panel-section hidden">
+        <h3 id="sel-name">Selected item</h3>
+        <div class="row">
+          <button class="btn small" id="btn-rotate" title="Rotate 45 degrees">Rotate 45&deg;</button>
+          <button class="btn small" id="btn-duplicate" title="Duplicate this item">Duplicate</button>
+          <button class="btn small danger" id="btn-delete" title="Delete this item">Delete</button>
+        </div>
+        <label class="field-label">Position X <span class="field-value" id="pos-x-val">0.00</span> m</label>
+        <input type="range" id="pos-x" min="-3" max="3" step="0.05" value="0">
+        <label class="field-label">Position Z <span class="field-value" id="pos-z-val">0.00</span> m</label>
+        <input type="range" id="pos-z" min="-2.5" max="2.5" step="0.05" value="0">
+        <label class="field-label">Rotation <span class="field-value" id="rot-val">0&deg;</span></label>
+        <input type="range" id="rot-slider" min="0" max="315" step="45" value="0">
+        <label class="field-label">Color</label>
+        <div class="swatches" id="item-colors"></div>
+      </section>
+
+      <section id="empty-sel" class="panel-section">
+        <p class="panel-hint">No item selected. Click a piece of furniture in the room to edit it.</p>
+      </section>
+
+      <section class="panel-section">
+        <h3>Wall Color</h3>
+        <div class="swatches" id="wall-colors"></div>
+      </section>
+
+      <section class="panel-section">
+        <h3>Floor</h3>
+        <div class="btn-row" id="floor-options">
+          <button class="btn small" data-floor="light-wood">Light Wood</button>
+          <button class="btn small" data-floor="dark-wood">Dark Wood</button>
+          <button class="btn small" data-floor="tile">Tile</button>
+          <button class="btn small" data-floor="carpet">Carpet</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h3>Lighting</h3>
+        <div class="btn-row" id="lighting-options">
+          <button class="btn small" data-light="day">Day</button>
+          <button class="btn small" data-light="sunset">Sunset</button>
+          <button class="btn small" data-light="night">Night</button>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="toggle-lamps"> Floor lamps on</label>
+        </div>
+        <div class="toggle-row">
+          <label><input type="checkbox" id="toggle-shadows" checked> Soft shadows</label>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <footer id="helpbar">
+    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans</span>
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

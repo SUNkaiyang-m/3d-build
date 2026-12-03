@@ -1,0 +1,629 @@
+// 3D Build — Room Designer. Static site, Three.js via CDN, no build step.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FACTORIES, CATALOG } from './furniture.js';
+import { PRESETS } from './presets.js';
+import { makeWoodTexture, makeTileTexture } from './textures.js';
+
+const ROOM = { w: 6, d: 5, h: 2.8 };
+const STORAGE_KEY = '3dbuild.layout.v1';
+
+const WALL_COLORS = [
+  { name: 'Warm White', hex: '#f5f1e8' },
+  { name: 'Sage', hex: '#b7c4a8' },
+  { name: 'Sky Blue', hex: '#a9c3d4' },
+  { name: 'Terracotta', hex: '#d9a08a' },
+  { name: 'Light Gray', hex: '#c9c9c9' },
+  { name: 'Blush', hex: '#e8c8c0' },
+  { name: 'Mint', hex: '#bcd8c8' },
+];
+
+const ITEM_COLORS = ['#5b7fa6', '#9a6b4f', '#b5493a', '#4a8a3f', '#d9a441', '#7a4a9a', '#2f333a', '#e8e4da'];
+
+const LIGHTING = {
+  day: { bg: 0xdfeef5, hemi: 0.85, hemiSky: 0xbdd7ea, sun: 0xfff2dd, sunI: 2.4, sunPos: [4, 6, 3], exposure: 1.0, lamps: false },
+  sunset: { bg: 0xf6c489, hemi: 0.4, hemiSky: 0xffd9a0, sun: 0xff9a3c, sunI: 1.8, sunPos: [-5, 2.2, 2.5], exposure: 1.0, lamps: false },
+  night: { bg: 0x141c2e, hemi: 0.14, hemiSky: 0x2a3a5f, sun: 0x8fb2ff, sunI: 0.3, sunPos: [3, 5, -2], exposure: 0.95, lamps: true },
+};
+
+const state = {
+  items: [], selected: null, nextId: 1,
+  wallColor: WALL_COLORS[0].hex, floor: 'light-wood',
+  lighting: 'day', lampsOn: false, shadows: true,
+};
+
+// ---------- Renderer / scene / camera ----------
+const canvas = document.getElementById('scene-canvas');
+const viewport = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(LIGHTING.day.bg);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(5.4, 4.8, 7.0);
+
+function resize() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- Lights ----------
+const hemi = new THREE.HemisphereLight(0xbdd7ea, 0x8a7a66, 0.85);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+sun.position.set(4, 6, 3);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -6; sun.shadow.camera.right = 6;
+sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6;
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 20;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+
+// ---------- Room ----------
+const wallMat = new THREE.MeshStandardMaterial({ color: state.wallColor, roughness: 0.95 });
+const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+
+function wallPiece(w, h, d, x, y, z, mat = wallMat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  m.castShadow = true;
+  scene.add(m);
+  return m;
+}
+
+// Back wall (z = -2.5) with a window opening: x 0..1.6, y 0.9..2.1
+wallPiece(3.0, ROOM.h, 0.15, -1.5, ROOM.h / 2, -2.575);
+wallPiece(1.4, ROOM.h, 0.15, 2.3, ROOM.h / 2, -2.575);
+wallPiece(1.6, 0.9, 0.15, 0.8, 0.45, -2.575);
+wallPiece(1.6, 0.7, 0.15, 0.8, 2.45, -2.575);
+// Left wall (x = -3)
+wallPiece(0.15, ROOM.h, ROOM.d, -3.075, ROOM.h / 2, 0);
+// Window frame + glass
+wallPiece(0.07, 1.32, 0.08, -0.035, 1.5, -2.52, whiteMat);
+wallPiece(0.07, 1.32, 0.08, 1.635, 1.5, -2.52, whiteMat);
+wallPiece(1.74, 0.07, 0.08, 0.8, 2.135, -2.52, whiteMat);
+wallPiece(1.74, 0.07, 0.08, 0.8, 0.865, -2.52, whiteMat);
+wallPiece(0.05, 1.2, 0.05, 0.8, 1.5, -2.52, whiteMat);
+wallPiece(1.6, 0.05, 0.05, 0.8, 1.5, -2.52, whiteMat);
+const glass = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.6, 1.2),
+  new THREE.MeshStandardMaterial({ color: 0xbfd9e8, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide }),
+);
+glass.position.set(0.8, 1.5, -2.55);
+scene.add(glass);
+// Baseboards
+wallPiece(6.0, 0.12, 0.025, 0, 0.06, -2.49, whiteMat);
+wallPiece(0.025, 0.12, 5.0, -2.99, 0.06, 0, whiteMat);
+
+// Floor (material swapped by setFloor)
+const floorTextures = {
+  'light-wood': makeWoodTexture('#c8a06a'),
+  'dark-wood': makeWoodTexture('#6b4a2f'),
+  'tile': makeTileTexture('#dfe3e6'),
+};
+const floorMat = new THREE.MeshStandardMaterial({ map: floorTextures['light-wood'], roughness: 0.7 });
+const floor = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.1, 5.3), floorMat);
+floor.position.y = -0.05;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// ---------- Controls ----------
+// NOTE: pointer handlers are attached BEFORE OrbitControls is created so that
+// a pointerdown on a furniture item can disable orbiting before it starts.
+let controls = null;
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let dragCandidate = null;
+let dragging = false;
+let downX = 0, downY = 0;
+const dragOffset = new THREE.Vector3();
+
+function setPointerFromEvent(e) {
+  const r = canvas.getBoundingClientRect();
+  pointerNDC.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+
+function pickItem(e) {
+  setPointerFromEvent(e);
+  return pickAtNDC();
+}
+
+function pickAtNDC() {
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(state.items, true);
+  if (!hits.length) return null;
+  let o = hits[0].object;
+  while (o && !o.userData.type) o = o.parent;
+  return o;
+}
+
+// Debug helper (also exposed on window.__3dbuild): what would a pointer at
+// viewport coordinates (clientX, clientY) pick? Returns the item name or null.
+function pickAt(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  pointerNDC.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  const hit = pickAtNDC();
+  return hit ? hit.userData.name : null;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  const hit = pickItem(e);
+  if (hit) {
+    select(hit);
+    if (controls) controls.enabled = false;
+    dragCandidate = hit;
+    downX = e.clientX; downY = e.clientY;
+    setPointerFromEvent(e);
+    raycaster.setFromCamera(pointerNDC, camera);
+    const p = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(dragPlane, p)) dragOffset.copy(hit.position).sub(p);
+    canvas.setPointerCapture(e.pointerId);
+  } else {
+    select(null);
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragCandidate) return;
+  if (!dragging && Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
+    dragging = true;
+    canvas.style.cursor = 'move';
+  }
+  if (dragging) {
+    setPointerFromEvent(e);
+    raycaster.setFromCamera(pointerNDC, camera);
+    const p = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(dragPlane, p)) {
+      p.add(dragOffset);
+      const r = dragCandidate.userData.radius || 0.5;
+      dragCandidate.position.x = THREE.MathUtils.clamp(p.x, -ROOM.w / 2 + r, ROOM.w / 2 - r);
+      dragCandidate.position.z = THREE.MathUtils.clamp(p.z, -ROOM.d / 2 + r, ROOM.d / 2 - r);
+      updateSelBox();
+      refreshItemPanel();
+    }
+  }
+});
+
+function endDrag() {
+  if (dragging) {
+    dragging = false;
+    canvas.style.cursor = 'grab';
+    saveToStorage();
+  }
+  dragCandidate = null;
+  if (controls) controls.enabled = true;
+}
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0.2, -0.2);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 3;
+controls.maxDistance = 14;
+controls.update();
+
+// ---------- Selection ----------
+let selBox = null;
+function updateSelBox() {
+  if (selBox && state.selected) selBox.update();
+}
+function select(item) {
+  state.selected = item;
+  if (selBox) { scene.remove(selBox); selBox.dispose(); selBox = null; }
+  if (item) {
+    selBox = new THREE.BoxHelper(item, 0x2f7bff);
+    scene.add(selBox);
+  }
+  document.getElementById('item-props').classList.toggle('hidden', !item);
+  document.getElementById('empty-sel').classList.toggle('hidden', !!item);
+  if (item) refreshItemPanel();
+}
+
+// ---------- Furniture operations ----------
+function clampToRoom(item) {
+  const r = item.userData.radius || 0.5;
+  item.position.x = THREE.MathUtils.clamp(item.position.x, -ROOM.w / 2 + r, ROOM.w / 2 - r);
+  item.position.z = THREE.MathUtils.clamp(item.position.z, -ROOM.d / 2 + r, ROOM.d / 2 - r);
+}
+
+function addItem(type, opts = {}) {
+  const factory = FACTORIES[type];
+  if (!factory) return null;
+  const g = factory();
+  g.userData.id = state.nextId++;
+  g.position.set(opts.x ?? 0, 0, opts.z ?? 0);
+  g.rotation.y = THREE.MathUtils.degToRad(opts.rotation ?? 0);
+  if (opts.color) applyColorToGroup(g, opts.color);
+  else g.userData.color = null;
+  clampToRoom(g);
+  scene.add(g);
+  state.items.push(g);
+  updateCount();
+  saveToStorage();
+  return g;
+}
+
+function applyColorToGroup(g, hex) {
+  g.userData.colorables.forEach((m) => m.color.set(hex));
+  g.userData.color = hex;
+}
+
+function removeItem(item) {
+  scene.remove(item);
+  item.traverse((o) => {
+    if (o.isMesh) {
+      o.geometry.dispose();
+      if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+      else o.material.dispose();
+    }
+  });
+  state.items = state.items.filter((i) => i !== item);
+  if (state.selected === item) select(null);
+  updateCount();
+  saveToStorage();
+}
+
+function findFreeSpot(radius) {
+  // Grid scan for the first spot whose AABB does not overlap existing
+  // furniture. Rugs are not obstacles — furniture sits on top of them.
+  // If the room is too full for a clean spot, fall back to the spot with the
+  // smallest total overlap area instead of the room center.
+  const step = 0.4;
+  const hw = radius, hd = radius; // spawn rotation is 0; use the bounding square
+  let best = null, bestScore = Infinity;
+  for (let z = -ROOM.d / 2 + hd; z <= ROOM.d / 2 - hd + 0.01; z += step) {
+    for (let x = -ROOM.w / 2 + hw; x <= ROOM.w / 2 - hw + 0.01; x += step) {
+      let score = 0;
+      for (const it of state.items) {
+        if (it.userData.type === 'rug') continue;
+        const ox = (it.userData.halfW + hw + 0.05) - Math.abs(it.position.x - x);
+        const oz = (it.userData.halfD + hd + 0.05) - Math.abs(it.position.z - z);
+        if (ox > 0 && oz > 0) score += ox * oz;
+      }
+      if (score === 0) return { x: +x.toFixed(2), z: +z.toFixed(2) };
+      if (score < bestScore) { bestScore = score; best = { x: +x.toFixed(2), z: +z.toFixed(2) }; }
+    }
+  }
+  return best || { x: 0, z: 0 };
+}
+
+function rotateSelected() {
+  if (!state.selected) return;
+  state.selected.rotation.y += Math.PI / 4;
+  state.selected.rotation.y = Math.round(state.selected.rotation.y / (Math.PI / 4)) * (Math.PI / 4);
+  updateSelBox();
+  refreshItemPanel();
+  saveToStorage();
+}
+
+function duplicateSelected() {
+  const s = state.selected;
+  if (!s) return;
+  const deg = THREE.MathUtils.radToDeg(s.rotation.y);
+  const copy = addItem(s.userData.type, {
+    x: s.position.x + 0.45, z: s.position.z + 0.45,
+    rotation: deg, color: s.userData.color,
+  });
+  if (copy) { select(copy); showToast('Duplicated ' + s.userData.name); }
+}
+
+function clearAll(silent = false) {
+  [...state.items].forEach((it) => removeItem(it));
+  select(null);
+  updateCount();
+  if (!silent) showToast('Room cleared');
+  saveToStorage();
+}
+
+function updateCount() {
+  document.getElementById('item-count').textContent = 'Items: ' + state.items.length;
+}
+
+// ---------- Room customization ----------
+function setWallColor(hex, silent = false) {
+  state.wallColor = hex;
+  wallMat.color.set(hex);
+  document.querySelectorAll('#wall-colors .swatch').forEach((el) =>
+    el.classList.toggle('active', el.dataset.hex === hex));
+  if (!silent) saveToStorage();
+}
+
+function setFloor(key, silent = false) {
+  state.floor = key;
+  if (key === 'carpet') {
+    floorMat.map = null;
+    floorMat.color.set('#9a8f8a');
+    floorMat.roughness = 1.0;
+  } else {
+    floorMat.map = floorTextures[key];
+    floorMat.color.set('#ffffff');
+    floorMat.roughness = key === 'tile' ? 0.35 : 0.7;
+  }
+  floorMat.needsUpdate = true;
+  document.querySelectorAll('#floor-options .btn').forEach((el) =>
+    el.classList.toggle('active', el.dataset.floor === key));
+  if (!silent) saveToStorage();
+}
+
+function setLamps(on, silent = false) {
+  state.lampsOn = on;
+  state.items.forEach((it) => {
+    if (it.userData.lampLight) {
+      it.userData.lampLight.visible = on;
+      it.userData.lampLight.intensity = on ? 14 : 0;
+      if (it.userData.shadeMat) it.userData.shadeMat.emissiveIntensity = on ? 0.9 : 0;
+    }
+  });
+  document.getElementById('toggle-lamps').checked = on;
+  if (!silent) saveToStorage();
+}
+
+function setShadows(on, silent = false) {
+  state.shadows = on;
+  renderer.shadowMap.enabled = on;
+  sun.castShadow = on;
+  scene.traverse((o) => { if (o.isMesh) o.material.needsUpdate = true; });
+  document.getElementById('toggle-shadows').checked = on;
+  if (!silent) saveToStorage();
+}
+
+function setLighting(key, silent = false) {
+  const p = LIGHTING[key];
+  if (!p) return;
+  state.lighting = key;
+  scene.background.set(p.bg);
+  hemi.intensity = p.hemi;
+  hemi.color.set(p.hemiSky);
+  sun.color.set(p.sun);
+  sun.intensity = p.sunI;
+  sun.position.set(...p.sunPos);
+  renderer.toneMappingExposure = p.exposure;
+  document.querySelectorAll('#lighting-options .btn').forEach((el) =>
+    el.classList.toggle('active', el.dataset.light === key));
+  setLamps(p.lamps, true);
+  if (!silent) saveToStorage();
+}
+
+// ---------- Presets ----------
+function applyPreset(name, silent = false) {
+  const layout = PRESETS[name];
+  if (!layout) return;
+  clearAll(true);
+  layout.forEach((it) => addItem(it.type, it));
+  if (!silent) showToast(name[0].toUpperCase() + name.slice(1) + ' layout applied');
+  saveToStorage();
+}
+
+// ---------- Persistence ----------
+function serialize() {
+  return {
+    version: 1,
+    wallColor: state.wallColor,
+    floor: state.floor,
+    lighting: state.lighting,
+    lampsOn: state.lampsOn,
+    shadows: state.shadows,
+    items: state.items.map((it) => ({
+      type: it.userData.type,
+      x: +it.position.x.toFixed(2),
+      z: +it.position.z.toFixed(2),
+      rotation: Math.round(THREE.MathUtils.radToDeg(it.rotation.y)),
+      color: it.userData.color || null,
+    })),
+  };
+}
+
+function applyLayout(data) {
+  if (!data || !Array.isArray(data.items)) throw new Error('Invalid layout file');
+  clearAll(true);
+  if (data.wallColor) setWallColor(data.wallColor, true);
+  if (data.floor) setFloor(data.floor, true);
+  if (data.lighting) setLighting(data.lighting, true);
+  if (typeof data.lampsOn === 'boolean') setLamps(data.lampsOn, true);
+  if (typeof data.shadows === 'boolean') setShadows(data.shadows, true);
+  data.items.forEach((it) => {
+    if (FACTORIES[it.type] && Number.isFinite(it.x) && Number.isFinite(it.z)) {
+      addItem(it.type, { x: it.x, z: it.z, rotation: it.rotation || 0, color: it.color || undefined });
+    }
+  });
+  saveToStorage();
+}
+
+function saveToStorage() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serialize())); } catch (e) { /* storage full/blocked */ }
+}
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(serialize(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '3d-room-layout.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('Layout exported as JSON');
+}
+
+// ---------- Toast ----------
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+}
+
+// ---------- Properties panel ----------
+function refreshItemPanel() {
+  const s = state.selected;
+  if (!s) return;
+  document.getElementById('sel-name').textContent = s.userData.name;
+  const px = document.getElementById('pos-x');
+  const pz = document.getElementById('pos-z');
+  const rot = document.getElementById('rot-slider');
+  px.value = s.position.x.toFixed(2);
+  pz.value = s.position.z.toFixed(2);
+  const deg = ((Math.round(THREE.MathUtils.radToDeg(s.rotation.y)) % 360) + 360) % 360;
+  rot.value = deg;
+  document.getElementById('pos-x-val').textContent = s.position.x.toFixed(2);
+  document.getElementById('pos-z-val').textContent = s.position.z.toFixed(2);
+  document.getElementById('rot-val').textContent = deg + '°';
+  document.querySelectorAll('#item-colors .swatch').forEach((el) =>
+    el.classList.toggle('active', s.userData.color === el.dataset.hex));
+}
+
+function buildSwatches(containerId, colors, onPick) {
+  const c = document.getElementById(containerId);
+  colors.forEach((hex) => {
+    const b = document.createElement('button');
+    b.className = 'swatch';
+    b.style.background = hex;
+    b.dataset.hex = hex;
+    b.title = hex;
+    b.addEventListener('click', () => onPick(hex, b));
+    c.appendChild(b);
+  });
+}
+
+buildSwatches('wall-colors', WALL_COLORS.map((w) => w.hex), (hex) => setWallColor(hex));
+buildSwatches('item-colors', ITEM_COLORS, (hex) => {
+  if (!state.selected) return;
+  applyColorToGroup(state.selected, hex);
+  refreshItemPanel();
+  saveToStorage();
+});
+
+// ---------- Catalog UI ----------
+const catalogGrid = document.getElementById('catalog-grid');
+CATALOG.forEach((entry) => {
+  const btn = document.createElement('button');
+  btn.className = 'catalog-item';
+  btn.innerHTML = `<span class="thumb" style="background:${entry.color}">${entry.name[0]}</span>
+    <span class="name">${entry.name}</span><br><span class="dims">${entry.dims}</span>`;
+  btn.addEventListener('click', () => {
+    const factory = FACTORIES[entry.type];
+    const probe = factory();
+    const radius = probe.userData.radius || 0.5;
+    probe.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else if (o.material) o.material.dispose(); } });
+    const spot = findFreeSpot(radius);
+    const item = addItem(entry.type, { x: spot.x, z: spot.z, rotation: 0 });
+    if (item) { select(item); showToast(entry.name + ' added'); }
+  });
+  catalogGrid.appendChild(btn);
+});
+
+// ---------- Toolbar wiring ----------
+document.querySelectorAll('#preset-group [data-preset]').forEach((btn) =>
+  btn.addEventListener('click', () => applyPreset(btn.dataset.preset)));
+
+document.getElementById('btn-save').addEventListener('click', () => { saveToStorage(); showToast('Layout saved in this browser'); });
+document.getElementById('btn-load').addEventListener('click', () => {
+  const data = loadFromStorage();
+  if (data) { applyLayout(data); showToast('Saved layout loaded'); }
+  else showToast('No saved layout found');
+});
+document.getElementById('btn-export').addEventListener('click', exportJSON);
+document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-file').click());
+document.getElementById('import-file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try { applyLayout(JSON.parse(reader.result)); showToast('Layout imported: ' + file.name); }
+    catch (err) { showToast('Could not import: invalid layout file'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+document.getElementById('btn-clear').addEventListener('click', () => {
+  if (state.items.length && !window.confirm('Remove all furniture from the room?')) return;
+  clearAll();
+});
+
+document.querySelectorAll('#floor-options .btn').forEach((btn) =>
+  btn.addEventListener('click', () => setFloor(btn.dataset.floor)));
+document.querySelectorAll('#lighting-options .btn').forEach((btn) =>
+  btn.addEventListener('click', () => setLighting(btn.dataset.light)));
+document.getElementById('toggle-lamps').addEventListener('change', (e) => setLamps(e.target.checked));
+document.getElementById('toggle-shadows').addEventListener('change', (e) => setShadows(e.target.checked));
+
+document.getElementById('btn-rotate').addEventListener('click', rotateSelected);
+document.getElementById('btn-duplicate').addEventListener('click', duplicateSelected);
+document.getElementById('btn-delete').addEventListener('click', () => {
+  if (state.selected) { const n = state.selected.userData.name; removeItem(state.selected); showToast(n + ' deleted'); }
+});
+document.getElementById('pos-x').addEventListener('input', (e) => {
+  if (!state.selected) return;
+  state.selected.position.x = THREE.MathUtils.clamp(parseFloat(e.target.value), -ROOM.w / 2 + (state.selected.userData.radius || 0.5), ROOM.w / 2 - (state.selected.userData.radius || 0.5));
+  updateSelBox(); refreshItemPanel();
+});
+document.getElementById('pos-x').addEventListener('change', saveToStorage);
+document.getElementById('pos-z').addEventListener('input', (e) => {
+  if (!state.selected) return;
+  state.selected.position.z = THREE.MathUtils.clamp(parseFloat(e.target.value), -ROOM.d / 2 + (state.selected.userData.radius || 0.5), ROOM.d / 2 - (state.selected.userData.radius || 0.5));
+  updateSelBox(); refreshItemPanel();
+});
+document.getElementById('pos-z').addEventListener('change', saveToStorage);
+document.getElementById('rot-slider').addEventListener('input', (e) => {
+  if (!state.selected) return;
+  state.selected.rotation.y = THREE.MathUtils.degToRad(parseInt(e.target.value, 10));
+  updateSelBox(); refreshItemPanel();
+});
+document.getElementById('rot-slider').addEventListener('change', saveToStorage);
+
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if ((e.key === 'r' || e.key === 'R') && state.selected) rotateSelected();
+  if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected) {
+    const n = state.selected.userData.name;
+    removeItem(state.selected);
+    showToast(n + ' deleted');
+  }
+  if (e.key === 'Escape') select(null);
+});
+
+// ---------- Init ----------
+setWallColor(state.wallColor, true);
+setFloor(state.floor, true);
+setLighting(state.lighting, true);
+const saved = loadFromStorage();
+if (saved && Array.isArray(saved.items) && saved.items.length) {
+  try { applyLayout(saved); } catch (e) { applyPreset('living', true); }
+} else {
+  applyPreset('living', true);
+}
+updateCount();
+select(null);
+
+// Debug / verification handle (used by automated checks, not a UI feature).
+window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls };
+
+// ---------- Render loop ----------
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
