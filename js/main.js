@@ -132,8 +132,40 @@ const pointerNDC = new THREE.Vector2();
 const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let dragCandidate = null;
 let dragging = false;
+let dragPointerId = null;
 let downX = 0, downY = 0;
 const dragOffset = new THREE.Vector3();
+
+// Touch gesture state. See the pointer handlers below for the model:
+//  - Move mode (default): one finger on furniture drags it, one finger on
+//    empty floor orbits. Two fingers always pinch-zoom / pan.
+//  - Orbit mode (touch only, toggled by #btn-orbit-mode): one finger always
+//    orbits, even starting on furniture; a tap still selects.
+let orbitMode = false;
+// Pointers currently down (touch only). A second finger cancels any pending
+// furniture drag so OrbitControls can take over for pinch / pan.
+const activePointers = new Set();
+let tapCandidate = null; // { pointerId, hit, x, y } — orbit-mode tap-to-select
+
+function setOrbitMode(on) {
+  orbitMode = on;
+  const btn = document.getElementById('btn-orbit-mode');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(on));
+    btn.classList.toggle('active', on);
+    btn.textContent = on ? 'Orbit' : 'Move';
+  }
+}
+
+// On narrow screens the two side panels become a single bottom panel with
+// Catalog / Properties tabs (#mobile-panel-tabs). Desktop is unaffected:
+// the tabs are hidden there and both panels stay visible.
+function switchMobilePanel(name) {
+  document.querySelectorAll('#mobile-panel-tabs .tab-btn').forEach((b) =>
+    b.classList.toggle('active', b.dataset.panel === name));
+  document.getElementById('catalog-panel').classList.toggle('mobile-active', name === 'catalog');
+  document.getElementById('props-panel').classList.toggle('mobile-active', name === 'props');
+}
 
 function setPointerFromEvent(e) {
   const r = canvas.getBoundingClientRect();
@@ -163,17 +195,69 @@ function pickAt(clientX, clientY) {
   return hit ? hit.userData.name : null;
 }
 
+function computeDragOffset(hit, e) {
+  setPointerFromEvent(e);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const p = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(dragPlane, p)) dragOffset.copy(hit.position).sub(p);
+}
+
+// Cancel a pending / in-progress touch drag (e.g. a second finger went down
+// for a pinch). The partial drag, if any, is kept and saved.
+function cancelTouchDrag() {
+  if (dragging) saveToStorage();
+  dragging = false;
+  dragCandidate = null;
+  dragPointerId = null;
+  tapCandidate = null;
+  canvas.style.cursor = 'grab';
+  if (controls) controls.enableRotate = true;
+}
+
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    // Second (or later) finger: hand the gesture to OrbitControls for
+    // pinch-zoom / two-finger pan. Do not change the selection.
+    if (activePointers.size >= 1) {
+      cancelTouchDrag();
+      activePointers.add(e.pointerId);
+      return;
+    }
+    activePointers.add(e.pointerId);
+    if (orbitMode) {
+      // Orbit mode: let OrbitControls rotate; a tap selects on pointerup.
+      tapCandidate = { pointerId: e.pointerId, hit: pickItem(e), x: e.clientX, y: e.clientY };
+      return;
+    }
+    const hit = pickItem(e);
+    if (hit) {
+      select(hit);
+      dragCandidate = hit;
+      dragPointerId = e.pointerId;
+      downX = e.clientX; downY = e.clientY;
+      computeDragOffset(hit, e);
+      // Touch only: keep OrbitControls *enabled* (so it keeps tracking this
+      // pointer for a later pinch) but stop it rotating while a furniture
+      // drag is pending. Mouse keeps the old controls.enabled = false path.
+      if (controls) controls.enableRotate = false;
+      // No setPointerCapture here: OrbitControls captures this pointer on
+      // its own pointerdown, which runs right after this handler.
+    } else {
+      select(null);
+    }
+    return;
+  }
+
+  // Mouse: unchanged behaviour — furniture drags, empty floor orbits.
+  if (activePointers.size > 0) return;
   const hit = pickItem(e);
   if (hit) {
     select(hit);
     if (controls) controls.enabled = false;
     dragCandidate = hit;
+    dragPointerId = e.pointerId;
     downX = e.clientX; downY = e.clientY;
-    setPointerFromEvent(e);
-    raycaster.setFromCamera(pointerNDC, camera);
-    const p = new THREE.Vector3();
-    if (raycaster.ray.intersectPlane(dragPlane, p)) dragOffset.copy(hit.position).sub(p);
+    computeDragOffset(hit, e);
     canvas.setPointerCapture(e.pointerId);
   } else {
     select(null);
@@ -181,8 +265,10 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!dragCandidate) return;
-  if (!dragging && Math.hypot(e.clientX - downX, e.clientY - downY) > 6) {
+  if (!dragCandidate || e.pointerId !== dragPointerId) return;
+  // Touch needs a bigger threshold than a mouse: a finger tap wobbles.
+  const threshold = e.pointerType === 'touch' ? 12 : 6;
+  if (!dragging && Math.hypot(e.clientX - downX, e.clientY - downY) > threshold) {
     dragging = true;
     canvas.style.cursor = 'move';
   }
@@ -199,17 +285,56 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 
-function endDrag() {
+function endDrag(e) {
+  // A pointer that is not the drag pointer (e.g. the second finger of a
+  // pinch lifting) must not end the drag — just forget it.
+  if (e && dragPointerId !== null && e.pointerId !== dragPointerId) {
+    activePointers.delete(e.pointerId);
+    return;
+  }
+  if (e) activePointers.delete(e.pointerId);
   if (dragging) {
     dragging = false;
     canvas.style.cursor = 'grab';
     saveToStorage();
   }
   dragCandidate = null;
-  if (controls) controls.enabled = true;
+  dragPointerId = null;
+  if (controls) {
+    controls.enabled = true;
+    controls.enableRotate = true;
+  }
 }
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') {
+    // Tap-to-select, in both touch modes. In Move mode the tap is the
+    // pointerdown's selection already; only switch panels on a real tap
+    // (no drag happened). In Orbit mode the tap is what selects at all.
+    let tappedItem = null;
+    if (orbitMode && tapCandidate && e.pointerId === tapCandidate.pointerId) {
+      if (Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) <= 12) {
+        tappedItem = tapCandidate.hit;
+        select(tappedItem);
+      }
+      tapCandidate = null;
+    } else if (!dragging && dragCandidate) {
+      tappedItem = dragCandidate;
+    }
+    endDrag(e);
+    if (tappedItem && window.innerWidth <= 820) switchMobilePanel('props');
+    return;
+  }
+  endDrag(e);
+});
+canvas.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'touch') {
+    tapCandidate = null;
+    cancelTouchDrag();
+    activePointers.delete(e.pointerId);
+    return;
+  }
+  endDrag(e);
+});
 
 controls = new OrbitControls(camera, canvas);
 controls.target.set(0, 0.2, -0.2);
@@ -218,6 +343,10 @@ controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.minDistance = 3;
 controls.maxDistance = 14;
+// Explicit touch mapping (the OrbitControls default, stated so a later
+// change to it is a deliberate decision): one finger rotates, two fingers
+// pinch-zoom + pan.
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.update();
 
 // ---------- Selection ----------
@@ -603,6 +732,15 @@ CATALOG.forEach((entry) => {
 });
 
 // ---------- Toolbar wiring ----------
+document.getElementById('btn-orbit-mode').addEventListener('click', () => {
+  setOrbitMode(!orbitMode);
+  showToast(orbitMode
+    ? 'Orbit mode: one finger orbits, tap selects'
+    : 'Move mode: one finger drags furniture');
+});
+document.querySelectorAll('#mobile-panel-tabs .tab-btn').forEach((btn) =>
+  btn.addEventListener('click', () => switchMobilePanel(btn.dataset.panel)));
+
 document.querySelectorAll('#preset-group [data-preset]').forEach((btn) =>
   btn.addEventListener('click', () => applyPreset(btn.dataset.preset)));
 
@@ -696,7 +834,7 @@ updateCount();
 select(null);
 
 // Debug / verification handle (used by automated checks, not a UI feature).
-window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls };
+window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, get orbitMode() { return orbitMode; } };
 
 // ---------- Render loop ----------
 // Panning moves the orbit target; keep it near the room and never below the

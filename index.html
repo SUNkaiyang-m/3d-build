@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D Build — Room Designer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234f8cff'/%3E%3Cpath d='M16 6 26 11v10l-10 5-10-5V11z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/styles.css">
@@ -41,7 +41,7 @@
   </header>
 
   <div id="workspace">
-    <aside id="catalog-panel">
+    <aside id="catalog-panel" class="mobile-active">
       <h2>Catalog</h2>
       <p class="panel-hint">Click an item to add it to the room.</p>
       <div id="catalog-grid"></div>
@@ -52,14 +52,21 @@
           <li>Press <kbd>R</kbd> to rotate the selected item 45&deg;.</li>
           <li>Click empty floor space to deselect.</li>
           <li>Scroll to zoom, right-drag to pan.</li>
+          <li>On touch: one finger drags furniture, two fingers pinch to zoom and pan. Tap Move / Orbit (top right of the room) to make one finger orbit instead — useful when furniture fills the screen.</li>
         </ul>
       </div>
     </aside>
 
     <main id="viewport">
       <canvas id="scene-canvas"></canvas>
+      <button id="btn-orbit-mode" class="touch-mode-btn" aria-pressed="false" title="Switch one-finger touch between moving furniture and orbiting the camera">Move</button>
       <div id="toast" class="hidden"></div>
     </main>
+
+    <div id="mobile-panel-tabs" role="tablist" aria-label="Panels">
+      <button class="tab-btn active" data-panel="catalog" role="tab" aria-selected="true">Catalog</button>
+      <button class="tab-btn" data-panel="props" role="tab" aria-selected="false">Properties</button>
+    </div>
 
     <aside id="props-panel">
       <h2>Properties</h2>
@@ -119,7 +126,7 @@
   </div>
 
   <footer id="helpbar">
-    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans</span>
+    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans &middot; Touch: 1 finger moves, 2 fingers pinch &amp; pan, Move/Orbit switches 1-finger mode</span>
   </footer>
 
   <script type="module" src="js/main.js"></script>

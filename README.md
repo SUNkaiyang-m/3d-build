@@ -27,7 +27,23 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
   layout as JSON, import a layout JSON file, Clear All.
 - **Live item counter** in the toolbar.
 
-## Tech stack
+## Mobile touch
+
+On a phone the room fills the screen and the Catalog / Properties panels
+become a bottom panel switched by tabs. Touch gestures:
+
+- **One finger on furniture** — drags it (Move mode, the default).
+- **One finger on empty floor** — orbits the camera.
+- **Move / Orbit button** (top right of the room) — in Orbit mode one
+  finger always orbits, even starting on furniture; a tap still selects.
+- **Two fingers** — pinch to zoom, two-finger drag to pan. A second
+  finger always wins over a furniture drag, so a pinch works even if the
+  first finger landed on furniture.
+- **Tap** — selects an item (and opens its Properties panel on a phone);
+  tap empty floor to deselect.
+- All buttons, swatches and sliders are at least 44 px on touch screens.
+- Mobile checks: `node scripts/mobile-touch.mjs` (Playwright, 390x844 touch
+  context + desktop mouse regression; writes screenshots to `verify/`).
 
 - [Three.js](https://threejs.org/) r160 via CDN import map
   (`three@0.160.0`, `OrbitControls` from `three/addons/`)
