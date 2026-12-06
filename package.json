@@ -2,9 +2,11 @@
   "name": "3d-build",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Browser-based 3D room designer (static site). npm is only used for the demo-video recorder; the app itself has no build step.",
   "license": "MIT",
   "scripts": {
+    "check": "node --check js/main.js && node --check js/furniture.js && node --check js/presets.js && node --check js/textures.js && node --check js/exterior.js && node --check js/share.js && node scripts/share-roundtrip.mjs",
     "demo:record": "node demo-video/record-demo.mjs"
   },
   "repository": {

@@ -4,6 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FACTORIES, CATALOG } from './furniture.js';
 import { PRESETS } from './presets.js';
 import { makeWoodTexture, makeTileTexture } from './textures.js';
+import { createExterior } from './exterior.js';
+import { decodeLayout, encodeLayout } from './share.js';
 
 const ROOM = { w: 6, d: 5, h: 2.8 };
 const STORAGE_KEY = '3dbuild.layout.v1';
@@ -100,12 +102,15 @@ wallPiece(1.74, 0.07, 0.08, 0.8, 2.135, -2.52, whiteMat);
 wallPiece(1.74, 0.07, 0.08, 0.8, 0.865, -2.52, whiteMat);
 wallPiece(0.05, 1.2, 0.05, 0.8, 1.5, -2.52, whiteMat);
 wallPiece(1.6, 0.05, 0.05, 0.8, 1.5, -2.52, whiteMat);
-const glass = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.6, 1.2),
-  new THREE.MeshStandardMaterial({ color: 0xbfd9e8, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide }),
-);
+const glassMat = new THREE.MeshStandardMaterial({
+  color: 0xd7e7f0, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.05, side: THREE.DoubleSide,
+});
+const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), glassMat);
 glass.position.set(0.8, 1.5, -2.55);
 scene.add(glass);
+// Painted sky just behind the window. Mood follows the lighting preset.
+const exterior = createExterior();
+scene.add(exterior.mesh);
 // Baseboards
 wallPiece(6.0, 0.12, 0.025, 0, 0.06, -2.49, whiteMat);
 wallPiece(0.025, 0.12, 5.0, -2.99, 0.06, 0, whiteMat);
@@ -341,13 +346,42 @@ controls.target.set(0, 0.2, -0.2);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-controls.minDistance = 3;
+// 0.6 so the eye-level view can stand inside the room. The polar-angle
+// cap still keeps the camera above the floor.
+controls.minDistance = 0.6;
 controls.maxDistance = 14;
 // Explicit touch mapping (the OrbitControls default, stated so a later
 // change to it is a deliberate decision): one finger rotates, two fingers
 // pinch-zoom + pan.
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.update();
+
+// Camera jumps. Wide is the default dollhouse. Eye stands inside the room
+// looking toward the window. Plan is top-down.
+const VIEWS = {
+  wide: { pos: [5.4, 4.8, 7.0], target: [0, 0.2, -0.2] },
+  eye: { pos: [1.15, 1.55, 1.95], target: [0.55, 1.12, -1.9] },
+  plan: { pos: [0, 9.4, 0.15], target: [0, 0, -0.25] },
+};
+let viewAnim = null;
+function goView(name) {
+  const v = VIEWS[name];
+  if (!v) return;
+  viewAnim = {
+    fromPos: camera.position.clone(),
+    fromTarget: controls.target.clone(),
+    toPos: new THREE.Vector3(...v.pos),
+    toTarget: new THREE.Vector3(...v.target),
+    start: performance.now(),
+    dur: 700,
+  };
+  document.querySelectorAll('#view-switch button').forEach((b) =>
+    b.classList.toggle('active', b.dataset.view === name));
+}
+controls.addEventListener('start', () => {
+  viewAnim = null;
+  document.querySelectorAll('#view-switch button').forEach((b) => b.classList.remove('active'));
+});
 
 // ---------- Selection ----------
 let selBox = null;
@@ -555,6 +589,8 @@ function setShadows(on, silent = false) {
   if (!silent) saveToStorage();
 }
 
+const GLASS_TINT = { day: 0xd7e7f0, sunset: 0xf6c9a4, night: 0x9eb4d4, haunted: 0xc9b6f0 };
+
 function setLighting(key, silent = false) {
   const p = LIGHTING[key];
   if (!p) return;
@@ -566,6 +602,9 @@ function setLighting(key, silent = false) {
   sun.intensity = p.sunI;
   sun.position.set(...p.sunPos);
   renderer.toneMappingExposure = p.exposure;
+  exterior.setMood(key);
+  glassMat.color.set(GLASS_TINT[key] || GLASS_TINT.day);
+  glassMat.opacity = key === 'day' || key === 'sunset' ? 0.16 : 0.1;
   document.querySelectorAll('#lighting-options .btn').forEach((el) =>
     el.classList.toggle('active', el.dataset.light === key));
   setLamps(p.lamps, true);
@@ -751,6 +790,20 @@ document.getElementById('btn-load').addEventListener('click', () => {
   else showToast('No saved layout found');
 });
 document.getElementById('btn-export').addEventListener('click', exportJSON);
+document.getElementById('btn-share').addEventListener('click', async () => {
+  const url = new URL(location.href);
+  url.hash = 'room=' + encodeLayout(serialize());
+  const text = url.toString();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Link copied — it opens this room');
+  } catch {
+    location.hash = url.hash;
+    showToast('Clipboard blocked — the link is in the address bar');
+  }
+});
+document.querySelectorAll('#view-switch button').forEach((btn) =>
+  btn.addEventListener('click', () => goView(btn.dataset.view)));
 document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-file').click());
 document.getElementById('import-file').addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -823,18 +876,43 @@ window.addEventListener('keydown', (e) => {
 setWallColor(state.wallColor, true);
 setFloor(state.floor, true);
 setLighting(state.lighting, true);
-// The living-room preset is only for a first visit; a saved empty room stays empty.
-const saved = loadFromStorage();
-if (saved) {
-  try { applyLayout(saved); } catch (e) { applyPreset('living', true); }
+// A #room= link wins over the saved layout, then we drop the hash so a
+// refresh keeps later edits from localStorage instead of reverting.
+function layoutFromHash() {
+  if (!location.hash.startsWith('#room=')) return null;
+  try {
+    return { data: decodeLayout(location.hash.slice('#room='.length)) };
+  } catch (e) {
+    return { error: e.message || 'invalid room link' };
+  }
+}
+function loadSavedOrPreset() {
+  const saved = loadFromStorage();
+  // The living-room preset is only for a first visit; a saved empty room stays empty.
+  if (saved) {
+    try { applyLayout(saved); } catch { applyPreset('living', true); }
+  } else {
+    applyPreset('living', true);
+  }
+}
+const linked = layoutFromHash();
+if (linked && linked.data) {
+  try {
+    applyLayout(linked.data);
+    history.replaceState(null, '', location.pathname + location.search);
+  } catch (e) {
+    showToast('Could not open link: ' + e.message);
+    loadSavedOrPreset();
+  }
 } else {
-  applyPreset('living', true);
+  if (linked && linked.error) showToast('Could not open link: ' + linked.error);
+  loadSavedOrPreset();
 }
 updateCount();
 select(null);
 
 // Debug / verification handle (used by automated checks, not a UI feature).
-window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, get orbitMode() { return orbitMode; } };
+window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, goView, exterior, get orbitMode() { return orbitMode; } };
 
 // ---------- Render loop ----------
 // Panning moves the orbit target; keep it near the room and never below the
@@ -844,6 +922,13 @@ const TARGET_MAX = new THREE.Vector3(4, 2, 4);
 const panFix = new THREE.Vector3();
 
 renderer.setAnimationLoop(() => {
+  if (viewAnim) {
+    const t = Math.min(1, (performance.now() - viewAnim.start) / viewAnim.dur);
+    const e = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
+    camera.position.lerpVectors(viewAnim.fromPos, viewAnim.toPos, e);
+    controls.target.lerpVectors(viewAnim.fromTarget, viewAnim.toTarget, e);
+    if (t >= 1) viewAnim = null;
+  }
   controls.update();
   panFix.copy(controls.target).clamp(TARGET_MIN, TARGET_MAX).sub(controls.target);
   if (panFix.lengthSq() > 0) {

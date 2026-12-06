@@ -3,6 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Furnish a 6 m × 5 m room in the browser. Procedural 3D furniture, drag to move, lighting presets, and a link or JSON file you can share. No account and no install.">
+<meta property="og:title" content="3D Build — Room Designer">
+<meta property="og:description" content="Furnish a room in the browser. Drag procedural furniture, change the light, and share the layout as a link.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sunkaiyang-m.github.io/3d-build/">
+<meta property="og:image" content="https://sunkaiyang-m.github.io/3d-build/docs/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="3D Build — Room Designer">
+<meta name="twitter:description" content="Furnish a room in the browser. Drag procedural furniture, change the light, and share the layout as a link.">
+<meta name="twitter:image" content="https://sunkaiyang-m.github.io/3d-build/docs/social-preview.png">
 <title>3D Build — Room Designer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%234f8cff'/%3E%3Cpath d='M16 6 26 11v10l-10 5-10-5V11z' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/styles.css">
@@ -31,6 +41,7 @@
       <button class="btn" id="btn-save" title="Save layout to this browser">Save</button>
       <button class="btn" id="btn-load" title="Load the saved layout">Load</button>
       <button class="btn" id="btn-export" title="Download layout as a JSON file">Export JSON</button>
+      <button class="btn" id="btn-share" title="Copy a link that opens this room">Share</button>
       <button class="btn" id="btn-import" title="Import a layout JSON file">Import JSON</button>
       <button class="btn danger" id="btn-clear" title="Remove all furniture">Clear All</button>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -52,6 +63,8 @@
           <li>Press <kbd>R</kbd> to rotate the selected item 45&deg;.</li>
           <li>Click empty floor space to deselect.</li>
           <li>Scroll to zoom, right-drag to pan.</li>
+          <li>Wide, Eye, and Plan (top left of the room) jump the camera. Eye looks out the window.</li>
+          <li>Share copies a link that opens this exact room. No account.</li>
           <li>On touch: one finger drags furniture, two fingers pinch to zoom and pan. Tap Move / Orbit (top right of the room) to make one finger orbit instead — useful when furniture fills the screen.</li>
         </ul>
       </div>
@@ -59,6 +72,11 @@
 
     <main id="viewport">
       <canvas id="scene-canvas"></canvas>
+      <div id="view-switch" role="group" aria-label="Camera view">
+        <button type="button" data-view="wide" class="active" title="Dollhouse view">Wide</button>
+        <button type="button" data-view="eye" title="Stand in the room, looking toward the window">Eye</button>
+        <button type="button" data-view="plan" title="Top-down view">Plan</button>
+      </div>
       <button id="btn-orbit-mode" class="touch-mode-btn" aria-pressed="false" title="Switch one-finger touch between moving furniture and orbiting the camera">Move</button>
       <div id="toast" class="hidden"></div>
     </main>
