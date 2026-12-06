@@ -107,6 +107,32 @@ body { display: flex; flex-direction: column; }
 }
 #scene-canvas:active { cursor: grabbing; }
 
+/* Wide / Eye / Plan. Sits on the room so it stays visible on a phone,
+   opposite the Move / Orbit switch. */
+#view-switch {
+  position: absolute;
+  top: 10px; left: 10px;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(30, 34, 43, 0.92);
+  border: 1px solid var(--border);
+}
+#view-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#view-switch button.active { background: var(--accent); color: #fff; }
+
 /* One-finger touch mode switch (Move / Orbit). Shown on coarse pointers
    and narrow screens; hidden on desktop where the mouse already has
    separate drag / orbit buttons. */
@@ -262,6 +288,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   }
   .touch-mode-btn { display: block; }
 
+  #view-switch { flex-direction: column; border-radius: 12px; }
+  #view-switch button { min-height: 44px; min-width: 72px; }
+
   #mobile-panel-tabs {
     order: 2;
     flex: 0 0 auto;
@@ -337,4 +366,5 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
    wider (tablet) screen where the media query above does not apply. */
 @media (pointer: coarse) {
   .touch-mode-btn { display: block; }
+  #view-switch button { min-height: 44px; }
 }

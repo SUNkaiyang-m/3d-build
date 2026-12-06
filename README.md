@@ -1,98 +1,76 @@
-# 3D Build — Room Designer
+# 3D Build
 
-A browser-based 3D room designer. Furnish a 6 m × 5 m room with procedural
-3D furniture, drag pieces around, change wall colors, floors and lighting,
-and save or share your layout as JSON.
+Furnish a room in the browser. Drag procedural furniture around a 6 m × 5 m
+room, change the light, and hand someone the layout as a link or a JSON file.
+No account, no install, no 3D model files.
 
-Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
+**[Open the live demo](https://sunkaiyang-m.github.io/3d-build/)** · [Demo video](https://youtu.be/KKRhHFy8QXg) · [Devpost](https://devpost.com/software/3d-build-tq156k)
 
-## Features
+The page opens on a living room. Wide, Eye, and Plan (top left of the room) move the camera. The view through the window follows the lighting preset.
 
-- **12-piece furniture catalog** — sofa, armchair, coffee table, rug, floor
-  lamp, bookshelf, TV + stand, dining table + 4 chairs, bed, desk + office
-  chair, potted plant, jack-o'-lantern. All built from Three.js primitives
-  (no model files).
-- **Drag to move** — click any item to select it, drag it across the floor
-  (clamped inside the room, orbit disabled while dragging).
-- **Rotate / duplicate / delete** — 45° steps, `R` key rotates,
-  `Delete` removes, `Esc` deselects.
-- **Properties panel** — position X/Z sliders, rotation slider, color
-  swatches for the selected item.
-- **Room customization** — 7 wall colors, 4 floor materials (light wood,
-  dark wood, tile, carpet), Day / Sunset / Night / Haunted Night lighting
-  presets, floor lamp on/off, soft shadows toggle. The Haunted Night preset
-  (violet moonlight + warm lamp glow) makes jack-o'-lantern faces glow.
-- **One-click layouts** — Living Room, Bedroom, Office presets.
-- **Persistence** — auto-save to localStorage, explicit Save/Load, export
-  layout as JSON, import a layout JSON file, Clear All.
-- **Live item counter** in the toolbar.
+![Living room preset in the dollhouse view. Daylight, hills, and clouds show through the window.](docs/images/wide-day.png)
 
-## Mobile touch
+![Eye-level view with Haunted Night lighting. A jack-o'-lantern from the catalog sits by the TV, and the window shows a moon.](docs/images/eye-haunted.png)
 
-On a phone the room fills the screen and the Catalog / Properties panels
-become a bottom panel switched by tabs. Touch gestures:
+![Top-down Plan view of that same Haunted Night room.](docs/images/plan.png)
 
-- **One finger on furniture** — drags it (Move mode, the default).
-- **One finger on empty floor** — orbits the camera.
-- **Move / Orbit button** (top right of the room) — in Orbit mode one
-  finger always orbits, even starting on furniture; a tap still selects.
-- **Two fingers** — pinch to zoom, two-finger drag to pan. A second
-  finger always wins over a furniture drag, so a pinch works even if the
-  first finger landed on furniture.
-- **Tap** — selects an item (and opens its Properties panel on a phone);
-  tap empty floor to deselect.
-- All buttons, swatches and sliders are at least 44 px on touch screens.
-- Mobile checks: `node scripts/mobile-touch.mjs` (Playwright, 390x844 touch
-  context + desktop mouse regression; writes screenshots to `verify/`).
+Built for **Kiroween 2026** (Kiro hackathon) as a solo entry. The demo video walks through presets, dragging, recoloring, lighting, and JSON export. Wide / Eye / Plan and Share were added after that recording.
 
-- [Three.js](https://threejs.org/) r160 via CDN import map
-  (`three@0.160.0`, `OrbitControls` from `three/addons/`)
+## What you can do
+
+- **12 pieces of furniture**, built from Three.js primitives: sofa, armchair, coffee table, rug, floor lamp, bookshelf, TV and stand, dining table with four chairs, bed, desk and office chair, potted plant, jack-o'-lantern.
+- **Drag to move.** Click a piece and drag it across the floor. It stays inside the room. Orbit is paused while you drag.
+- **Rotate, duplicate, delete.** 45° steps, `R` to rotate, `Delete` to remove, `Esc` to deselect. Sliders for position and rotation, and color swatches for the piece you selected.
+- **The room.** 7 wall colors, 4 floors (light wood, dark wood, tile, carpet), and Day / Sunset / Night / Haunted Night. Floor lamps and soft shadows can be toggled. Haunted Night turns on the lamps and makes jack-o'-lantern faces glow.
+- **The window** looks onto a sky that changes with the lighting preset: sun and clouds, sunset, or a moon.
+- **Three cameras.** Wide is the dollhouse view the page opens on. Eye stands in the room, looking toward the window. Plan looks straight down.
+- **One-click layouts:** Living Room, Bedroom, Office.
+- **Save, load, export, import.** Edits are stored in this browser. Export downloads JSON. Import rejects a file that is not a layout and leaves the room as it was.
+- **Share** copies a link with the layout in the URL hash (`#room=`). Opening it rebuilds the room. Nothing is uploaded.
+
+## Stack
+
+- [Three.js](https://threejs.org/) r160 from a CDN import map (`three@0.160.0`, `OrbitControls` from `three/addons/`)
 - Vanilla ES modules — no framework, no bundler, no backend
-- Procedural canvas textures for wood and tile floors
+- Wood and tile floors are canvas textures generated in the page
+- Static hosting. The live demo is GitHub Pages, published from the `main` branch root
 
-## Run locally
+## Run it locally
 
-Any static file server works. From the project root:
+From the project root:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000 in Chrome (or any modern browser).
+Then open http://localhost:8000.
 
-## Deploy
+## Phone
 
-It is plain static files — copy the whole folder to GitHub Pages, Netlify,
-Vercel, or any static host. No build step, no environment variables.
+On a narrow screen the room fills the page and Catalog / Properties become one bottom panel. One finger on furniture drags it. One finger on empty floor orbits. Two fingers pinch to zoom and pan. Move / Orbit (top right of the room) makes one finger orbit even when it starts on furniture. Targets are at least 44 px on touch screens.
 
-## Kiro usage
+`node scripts/mobile-touch.mjs` checks those gestures in a 390×844 touch browser, and checks that a desktop mouse drag still moves furniture. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-This project was built with **Kiro**:
-
-- **Specs** (`.kiro/specs/3d-room-designer/`): `requirements.md` (numbered
-  requirements with acceptance criteria), `design.md` (architecture,
-  modules, data model), `tasks.md` (implementation checklist) — the app was
-  built by working through the spec, task by task.
-- **Steering** (`.kiro/steering/product.md`): product overview, principles
-  and out-of-scope boundaries that guided feature decisions (e.g. "every
-  control must work, no placeholders").
-- The `/.kiro` directory is part of the repo, as required by the hackathon.
-
-## Project structure
+## Project layout
 
 ```
 index.html
 css/styles.css
 js/
-  main.js        # scene, room, lights, selection/drag, UI, persistence
-  furniture.js   # procedural furniture factories + catalog metadata
-  presets.js     # living / bedroom / office layouts
-  textures.js    # procedural wood + tile canvas textures
-.kiro/
-  specs/3d-room-designer/  # requirements.md, design.md, tasks.md
-  steering/product.md
+  main.js        scene, room, camera, selection, drag, UI, save/load
+  furniture.js   procedural furniture and the catalog
+  presets.js     living room, bedroom, office
+  textures.js    wood and tile floors
+  exterior.js    the view through the window
+  share.js       layout ↔ URL hash
+docs/            README screenshots and the social-preview image
+.kiro/           hackathon spec and steering notes
 ```
+
+## Kiro
+
+The app was built with Kiro from the spec in `.kiro/specs/3d-room-designer/` (`requirements.md`, `design.md`, `tasks.md`) and the notes in `.kiro/steering/product.md`. That directory is part of the repo.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT. See [LICENSE](LICENSE).

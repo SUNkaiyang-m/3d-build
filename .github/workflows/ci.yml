@@ -1,0 +1,21 @@
+# Syntax and the share-link roundtrip only.
+# GitHub Pages publishes the main branch root (legacy "deploy from a branch").
+# This workflow does not deploy, so it does not change that Pages source.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax and share-link roundtrip
+        run: npm run check
