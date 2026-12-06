@@ -60,6 +60,8 @@ body { display: flex; flex-direction: column; }
   transition: background 0.15s, border-color 0.15s;
 }
 .btn:hover { background: #2f3646; border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:disabled:hover { background: var(--panel-2); border-color: var(--border); }
 .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.danger:hover { background: #5a2320; border-color: var(--danger); }
 .btn.small { padding: 5px 9px; font-size: 12px; }

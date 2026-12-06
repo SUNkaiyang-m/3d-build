@@ -35,6 +35,70 @@ const state = {
   lighting: 'day', lampsOn: false, shadows: true,
 };
 
+// ---------- Undo / redo ----------
+// Snapshot history: each entry is a full layout JSON (serialize()).
+// pushHistory() records the state BEFORE a change; undo/redo restore a
+// snapshot with applyLayout(). Entries are capped at 50. A change made
+// after an undo clears the redo stack. Undo/redo never push history
+// themselves, and batch operations (presets, import, load) push once at
+// their outer call site instead of once per item.
+const HISTORY_LIMIT = 50;
+const undoStack = [];
+const redoStack = [];
+let historySuspended = false;
+
+function updateHistoryButtons() {
+  const undoBtn = document.getElementById('btn-undo');
+  const redoBtn = document.getElementById('btn-redo');
+  if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+  if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+}
+
+function pushHistory() {
+  if (historySuspended) return;
+  const snap = JSON.stringify(serialize());
+  // A gesture that changed nothing (e.g. a slider clicked but not moved)
+  // must not add a useless undo step.
+  if (undoStack.length && undoStack[undoStack.length - 1] === snap) return;
+  undoStack.push(snap);
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+  redoStack.length = 0;
+  updateHistoryButtons();
+}
+
+function restoreHistory(json) {
+  historySuspended = true;
+  try {
+    applyLayout(JSON.parse(json));
+    select(null);
+  } catch (e) { /* a snapshot we wrote ourselves should always apply */ }
+  historySuspended = false;
+  updateHistoryButtons();
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  const cur = JSON.stringify(serialize());
+  redoStack.push(cur);
+  let snap = undoStack.pop();
+  // Skip no-op entries (e.g. a slider clicked but not moved).
+  while (snap === cur && undoStack.length) snap = undoStack.pop();
+  if (snap === cur) { redoStack.pop(); updateHistoryButtons(); return; }
+  restoreHistory(snap);
+  showToast('Undid last change');
+}
+
+function redo() {
+  if (!redoStack.length) return;
+  const cur = JSON.stringify(serialize());
+  undoStack.push(cur);
+  let snap = redoStack.pop();
+  while (snap === cur && redoStack.length) snap = redoStack.pop();
+  if (snap === cur) { undoStack.pop(); updateHistoryButtons(); return; }
+  restoreHistory(snap);
+  showToast('Redid last change');
+}
+
 // ---------- Renderer / scene / camera ----------
 const canvas = document.getElementById('scene-canvas');
 const viewport = document.getElementById('viewport');
@@ -270,6 +334,7 @@ canvas.addEventListener('pointermove', (e) => {
   const threshold = e.pointerType === 'touch' ? 12 : 6;
   if (!dragging && Math.hypot(e.clientX - downX, e.clientY - downY) > threshold) {
     dragging = true;
+    pushHistory(); // record the pre-drag position, once per drag
     canvas.style.cursor = 'move';
   }
   if (dragging) {
@@ -462,6 +527,7 @@ function findFreeSpot(b) {
 
 function rotateSelected() {
   if (!state.selected) return;
+  pushHistory();
   state.selected.rotation.y += Math.PI / 4;
   state.selected.rotation.y = Math.round(state.selected.rotation.y / (Math.PI / 4)) * (Math.PI / 4);
   clampToRoom(state.selected); // a rotated footprint may reach further
@@ -473,6 +539,7 @@ function rotateSelected() {
 function duplicateSelected() {
   const s = state.selected;
   if (!s) return;
+  pushHistory();
   const deg = THREE.MathUtils.radToDeg(s.rotation.y);
   const copy = addItem(s.userData.type, {
     x: s.position.x + 0.45, z: s.position.z + 0.45,
@@ -704,9 +771,10 @@ function buildSwatches(containerId, colors, onPick) {
   });
 }
 
-buildSwatches('wall-colors', WALL_COLORS.map((w) => w.hex), (hex) => setWallColor(hex));
+buildSwatches('wall-colors', WALL_COLORS.map((w) => w.hex), (hex) => { pushHistory(); setWallColor(hex); });
 buildSwatches('item-colors', ITEM_COLORS, (hex) => {
   if (!state.selected) return;
+  pushHistory();
   applyColorToGroup(state.selected, hex);
   refreshItemPanel();
   saveToStorage();
@@ -725,6 +793,7 @@ CATALOG.forEach((entry) => {
     const bounds = probe.userData.bounds;
     probe.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else if (o.material) o.material.dispose(); } });
     const spot = findFreeSpot(bounds);
+    pushHistory();
     const item = addItem(entry.type, { x: spot.x, z: spot.z, rotation: 0 });
     if (item) { select(item); showToast(entry.name + ' added'); }
   });
@@ -741,14 +810,18 @@ document.getElementById('btn-orbit-mode').addEventListener('click', () => {
 document.querySelectorAll('#mobile-panel-tabs .tab-btn').forEach((btn) =>
   btn.addEventListener('click', () => switchMobilePanel(btn.dataset.panel)));
 
+document.getElementById('btn-undo').addEventListener('click', undo);
+document.getElementById('btn-redo').addEventListener('click', redo);
+
 document.querySelectorAll('#preset-group [data-preset]').forEach((btn) =>
-  btn.addEventListener('click', () => applyPreset(btn.dataset.preset)));
+  btn.addEventListener('click', () => { pushHistory(); applyPreset(btn.dataset.preset); }));
 
 document.getElementById('btn-save').addEventListener('click', () => { saveToStorage(); showToast('Layout saved in this browser'); });
 document.getElementById('btn-load').addEventListener('click', () => {
   const data = loadFromStorage();
-  if (data) { applyLayout(data); showToast('Saved layout loaded'); }
-  else showToast('No saved layout found');
+  if (!data) { showToast('No saved layout found'); return; }
+  try { validateLayout(data); pushHistory(); applyLayout(data); showToast('Saved layout loaded'); }
+  catch (err) { showToast('Saved layout is invalid: ' + err.message); }
 });
 document.getElementById('btn-export').addEventListener('click', exportJSON);
 document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-file').click());
@@ -760,7 +833,13 @@ document.getElementById('import-file').addEventListener('change', (e) => {
     let data;
     try { data = JSON.parse(reader.result); }
     catch (err) { showToast('Could not import: file is not valid JSON'); return; }
-    try { applyLayout(data); showToast('Layout imported: ' + file.name); }
+    try {
+      // Validate before pushing history: a bad file must not add an entry.
+      validateLayout(data);
+      pushHistory();
+      applyLayout(data);
+      showToast('Layout imported: ' + file.name);
+    }
     catch (err) { showToast('Could not import: ' + err.message); }
   };
   reader.readAsText(file);
@@ -768,20 +847,21 @@ document.getElementById('import-file').addEventListener('change', (e) => {
 });
 document.getElementById('btn-clear').addEventListener('click', () => {
   if (state.items.length && !window.confirm('Remove all furniture from the room?')) return;
+  pushHistory();
   clearAll();
 });
 
 document.querySelectorAll('#floor-options .btn').forEach((btn) =>
-  btn.addEventListener('click', () => setFloor(btn.dataset.floor)));
+  btn.addEventListener('click', () => { pushHistory(); setFloor(btn.dataset.floor); }));
 document.querySelectorAll('#lighting-options .btn').forEach((btn) =>
-  btn.addEventListener('click', () => setLighting(btn.dataset.light)));
-document.getElementById('toggle-lamps').addEventListener('change', (e) => setLamps(e.target.checked));
-document.getElementById('toggle-shadows').addEventListener('change', (e) => setShadows(e.target.checked));
+  btn.addEventListener('click', () => { pushHistory(); setLighting(btn.dataset.light); }));
+document.getElementById('toggle-lamps').addEventListener('change', (e) => { pushHistory(); setLamps(e.target.checked); });
+document.getElementById('toggle-shadows').addEventListener('change', (e) => { pushHistory(); setShadows(e.target.checked); });
 
 document.getElementById('btn-rotate').addEventListener('click', rotateSelected);
 document.getElementById('btn-duplicate').addEventListener('click', duplicateSelected);
 document.getElementById('btn-delete').addEventListener('click', () => {
-  if (state.selected) { const n = state.selected.userData.name; removeItem(state.selected); showToast(n + ' deleted'); }
+  if (state.selected) { const n = state.selected.userData.name; pushHistory(); removeItem(state.selected); showToast(n + ' deleted'); }
 });
 document.getElementById('pos-x').addEventListener('input', (e) => {
   if (!state.selected) return;
@@ -803,6 +883,15 @@ document.getElementById('rot-slider').addEventListener('input', (e) => {
 });
 document.getElementById('rot-slider').addEventListener('change', saveToStorage);
 
+// Record the pre-change state once per slider gesture: a pointer drag or
+// a run of arrow keys is one undo step. pushHistory() dedupes, so a click
+// that moves nothing adds no visible undo step.
+['pos-x', 'pos-z', 'rot-slider'].forEach((id) => {
+  const el = document.getElementById(id);
+  ['pointerdown', 'keydown'].forEach((ev) =>
+    el.addEventListener(ev, () => { if (state.selected) pushHistory(); }));
+});
+
 window.addEventListener('keydown', (e) => {
   // Skip shortcuts only while typing text; sliders and checkboxes keep focus
   // after use and must not swallow R / Delete / Esc.
@@ -810,9 +899,15 @@ window.addEventListener('keydown', (e) => {
   const typing = t && (t.tagName === 'TEXTAREA' || t.isContentEditable ||
     (t.tagName === 'INPUT' && !['range', 'checkbox', 'file', 'button'].includes(t.type)));
   if (typing) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+    if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); return; }
+  }
   if ((e.key === 'r' || e.key === 'R') && state.selected) rotateSelected();
   if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected) {
     const n = state.selected.userData.name;
+    pushHistory();
     removeItem(state.selected);
     showToast(n + ' deleted');
   }
@@ -831,10 +926,11 @@ if (saved) {
   applyPreset('living', true);
 }
 updateCount();
+updateHistoryButtons();
 select(null);
 
 // Debug / verification handle (used by automated checks, not a UI feature).
-window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, get orbitMode() { return orbitMode; } };
+window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
 
 // ---------- Render loop ----------
 // Panning moves the orbit target; keep it near the room and never below the

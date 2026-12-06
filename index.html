@@ -28,6 +28,8 @@
       <button class="btn" data-preset="office" title="Furnish as an office">Office</button>
     </div>
     <div class="toolbar-group">
+      <button class="btn" id="btn-undo" title="Undo last change (Ctrl+Z)" disabled>Undo</button>
+      <button class="btn" id="btn-redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>Redo</button>
       <button class="btn" id="btn-save" title="Save layout to this browser">Save</button>
       <button class="btn" id="btn-load" title="Load the saved layout">Load</button>
       <button class="btn" id="btn-export" title="Download layout as a JSON file">Export JSON</button>
@@ -50,6 +52,7 @@
         <ul class="tips">
           <li>Drag an item on the floor to move it.</li>
           <li>Press <kbd>R</kbd> to rotate the selected item 45&deg;.</li>
+          <li>Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (or <kbd>Ctrl</kbd>+<kbd>Y</kbd>) to redo.</li>
           <li>Click empty floor space to deselect.</li>
           <li>Scroll to zoom, right-drag to pan.</li>
           <li>On touch: one finger drags furniture, two fingers pinch to zoom and pan. Tap Move / Orbit (top right of the room) to make one finger orbit instead — useful when furniture fills the screen.</li>
@@ -126,7 +129,7 @@
   </div>
 
   <footer id="helpbar">
-    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans &middot; Touch: 1 finger moves, 2 fingers pinch &amp; pan, Move/Orbit switches 1-finger mode</span>
+    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redoes &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans &middot; Touch: 1 finger moves, 2 fingers pinch &amp; pan, Move/Orbit switches 1-finger mode</span>
   </footer>
 
   <script type="module" src="js/main.js"></script>
