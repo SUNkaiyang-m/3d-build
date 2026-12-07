@@ -729,6 +729,34 @@ function exportJSON() {
   showToast('Layout exported as JSON');
 }
 
+// Export a PNG screenshot of the 3D room (canvas only — no page UI).
+// Renders synchronously and reads the drawing buffer in the same task, so
+// it works without preserveDrawingBuffer. The selection outline is hidden
+// for the shot and restored right after, so the room is unchanged.
+function exportPNG() {
+  const wasVisible = selBox ? selBox.visible : false;
+  try {
+    if (selBox) selBox.visible = false;
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/png');
+    if (selBox) selBox.visible = wasVisible;
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const filename = `3d-room-${stamp}.png`;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    showToast('Room image saved as PNG');
+    return { dataUrl: url, filename };
+  } catch (err) {
+    if (selBox) selBox.visible = wasVisible;
+    showToast('Could not export PNG: ' + err.message);
+    return null;
+  }
+}
+
 // ---------- Toast ----------
 let toastTimer = null;
 function showToast(msg) {
@@ -824,6 +852,7 @@ document.getElementById('btn-load').addEventListener('click', () => {
   catch (err) { showToast('Saved layout is invalid: ' + err.message); }
 });
 document.getElementById('btn-export').addEventListener('click', exportJSON);
+document.getElementById('btn-export-png').addEventListener('click', exportPNG);
 document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-file').click());
 document.getElementById('import-file').addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -930,7 +959,7 @@ updateHistoryButtons();
 select(null);
 
 // Debug / verification handle (used by automated checks, not a UI feature).
-window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
+window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, exportPNG, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
 
 // ---------- Render loop ----------
 // Panning moves the orbit target; keep it near the room and never below the

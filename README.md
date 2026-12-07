@@ -25,6 +25,9 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
 - **One-click layouts** — Living Room, Bedroom, Office presets.
 - **Persistence** — auto-save to localStorage, explicit Save/Load, export
   layout as JSON, import a layout JSON file, Clear All.
+- **Export PNG** — download a screenshot of the room as a PNG image
+  (`3d-room-YYYYMMDD-HHmm.png`); the selection outline is hidden for the
+  shot and the room is left untouched.
 - **Live item counter** in the toolbar.
 
 ## Mobile touch
@@ -44,6 +47,11 @@ become a bottom panel switched by tabs. Touch gestures:
 - All buttons, swatches and sliders are at least 44 px on touch screens.
 - Mobile checks: `node scripts/mobile-touch.mjs` (Playwright, 390x844 touch
   context + desktop mouse regression; writes screenshots to `verify/`).
+- Undo/redo checks: `node scripts/undo-redo.mjs` (Playwright, desktop +
+  mobile tap undo; writes `verify/undo-redo.png`).
+- PNG export checks: `node scripts/export-png.mjs` (Playwright, desktop +
+  mobile tap export, validates the downloaded PNG; writes
+  `verify/export-png.png`).
 
 - [Three.js](https://threejs.org/) r160 via CDN import map
   (`three@0.160.0`, `OrbitControls` from `three/addons/`)
