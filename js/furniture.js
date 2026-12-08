@@ -154,6 +154,23 @@ function makeBookshelf() {
   return finish(g, 'bookshelf', 'Bookshelf', [wood], { radius: 0.6 });
 }
 
+// ---- Wardrobe: 1.6 x 0.6, height 2.0, double doors with handles ----
+function makeWardrobe() {
+  const g = new THREE.Group();
+  const wood = std(0x7d5a38, 0.7);
+  const doorMat = std(0x8a6844, 0.7);
+  const dark = std(0x4a3520, 0.75);
+  const metal = std(0x8a8f96, 0.35, 0.7);
+  g.add(box(1.6, 0.08, 0.58, dark, 0, 0.04, 0));              // plinth
+  g.add(box(1.6, 1.84, 0.58, wood, 0, 1.0, 0));               // carcass
+  g.add(box(1.66, 0.06, 0.64, dark, 0, 1.95, 0));             // top cornice
+  g.add(box(0.76, 1.7, 0.03, doorMat, -0.395, 1.0, 0.30));    // left door
+  g.add(box(0.76, 1.7, 0.03, doorMat, 0.395, 1.0, 0.30));     // right door
+  g.add(cyl(0.018, 0.018, 0.22, metal, -0.07, 1.0, 0.335, 12)); // left handle
+  g.add(cyl(0.018, 0.018, 0.22, metal, 0.07, 1.0, 0.335, 12));  // right handle
+  return finish(g, 'wardrobe', 'Wardrobe', [wood, doorMat], { radius: 0.9 });
+}
+
 // ---- TV + stand: stand 1.6 x 0.45, TV 1.35 x 0.8 ----
 function makeTvStand() {
   const g = new THREE.Group();
@@ -314,6 +331,7 @@ export const FACTORIES = {
   'rug': makeRug,
   'floor-lamp': makeFloorLamp,
   'bookshelf': makeBookshelf,
+  'wardrobe': makeWardrobe,
   'tv-stand': makeTvStand,
   'dining-set': makeDiningSet,
   'bed': makeBed,
@@ -330,6 +348,7 @@ export const CATALOG = [
   { type: 'rug', name: 'Rug', dims: '2.4 × 1.6 m', color: '#c4b49a' },
   { type: 'floor-lamp', name: 'Floor Lamp', dims: '1.55 m tall', color: '#f5e6c8' },
   { type: 'bookshelf', name: 'Bookshelf', dims: '1.0 × 1.8 m', color: '#7a4f2a' },
+  { type: 'wardrobe', name: 'Wardrobe', dims: '1.6 × 2.0 m', color: '#7d5a38' },
   { type: 'tv-stand', name: 'TV + Stand', dims: '1.6 × 0.45 m', color: '#5c4632' },
   { type: 'dining-set', name: 'Dining Set', dims: '1.5 × 0.9 m', color: '#9c6b3f' },
   { type: 'bed', name: 'Bed', dims: '1.6 × 2.1 m', color: '#7a8ba8' },

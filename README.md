@@ -8,8 +8,8 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
 
 ## Features
 
-- **12-piece furniture catalog** — sofa, armchair, coffee table, rug, floor
-  lamp, bookshelf, TV + stand, dining table + 4 chairs, bed, desk + office
+- **13-piece furniture catalog** — sofa, armchair, coffee table, rug, floor
+  lamp, bookshelf, wardrobe, TV + stand, dining table + 4 chairs, bed, desk + office
   chair, potted plant, jack-o'-lantern. All built from Three.js primitives
   (no model files).
 - **Drag to move** — click any item to select it, drag it across the floor
@@ -52,6 +52,10 @@ become a bottom panel switched by tabs. Touch gestures:
 - PNG export checks: `node scripts/export-png.mjs` (Playwright, desktop +
   mobile tap export, validates the downloaded PNG; writes
   `verify/export-png.png`).
+- New furniture checks: `node scripts/new-furniture.mjs` (Playwright, adds
+  the Wardrobe from the catalog on desktop + mobile, checks placement,
+  recolor, rotate, undo/redo and no console errors; writes
+  `verify/wardrobe.png`).
 
 - [Three.js](https://threejs.org/) r160 via CDN import map
   (`three@0.160.0`, `OrbitControls` from `three/addons/`)
