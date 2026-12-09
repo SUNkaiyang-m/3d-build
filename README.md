@@ -22,7 +22,7 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
   dark wood, tile, carpet), Day / Sunset / Night / Haunted Night lighting
   presets, floor lamp on/off, soft shadows toggle. The Haunted Night preset
   (violet moonlight + warm lamp glow) makes jack-o'-lantern faces glow.
-- **One-click layouts** — Living Room, Bedroom, Office presets.
+- **One-click layouts** — Living Room, Bedroom, Office, Dining Room presets.
 - **Persistence** — auto-save to localStorage, explicit Save/Load, export
   layout as JSON, import a layout JSON file, Clear All.
 - **Export PNG** — download a screenshot of the room as a PNG image
@@ -98,7 +98,7 @@ css/styles.css
 js/
   main.js        # scene, room, lights, selection/drag, UI, persistence
   furniture.js   # procedural furniture factories + catalog metadata
-  presets.js     # living / bedroom / office layouts
+  presets.js     # living / bedroom / office / dining layouts
   textures.js    # procedural wood + tile canvas textures
 .kiro/
   specs/3d-room-designer/  # requirements.md, design.md, tasks.md

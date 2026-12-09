@@ -34,8 +34,12 @@ body { display: flex; flex-direction: column; }
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 0 16px;
-  height: 56px;
+  padding: 8px 16px;
+  /* Height is auto (not fixed 56px): with 4 layout presets the toolbar
+     wraps to two rows at ~1280px, and a fixed height clipped the second
+     row under the workspace so Undo/Save/etc. were unclickable. */
+  height: auto;
+  min-height: 56px;
   flex: 0 0 auto;
   background: var(--panel);
   border-bottom: 1px solid var(--border);

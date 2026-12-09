@@ -31,4 +31,13 @@ export const PRESETS = {
     { type: 'armchair', x: 2.2, z: 1.2, rotation: 225 },
     { type: 'coffee-table', x: 0.6, z: 0.6, rotation: 0 },
   ],
+  dining: [
+    { type: 'rug', x: 0, z: 0.2, rotation: 0 },
+    { type: 'dining-set', x: 0, z: 0.2, rotation: 0 },
+    { type: 'wardrobe', x: 2.7, z: -0.9, rotation: 90 },
+    { type: 'bookshelf', x: -2.75, z: -1.2, rotation: 90 },
+    { type: 'floor-lamp', x: -2.6, z: 1.9, rotation: 0 },
+    { type: 'plant', x: 2.6, z: -2.1, rotation: 0 },
+    { type: 'armchair', x: 2.0, z: 1.5, rotation: 225 },
+  ],
 };
