@@ -1,5 +1,7 @@
-// One-click room layouts. Positions are in meters, room is 6 (x) by 5 (z),
-// origin at floor center. rotation is in degrees (0 = facing +z, i.e. toward viewer).
+// One-click room layouts. Positions are in meters, default room is 6 (x)
+// by 5 (z), origin at floor center. rotation is in degrees (0 = facing +z,
+// i.e. toward viewer). Items are clamped inside the room on placement, so
+// layouts also work in the smaller room sizes.
 
 export const PRESETS = {
   living: [

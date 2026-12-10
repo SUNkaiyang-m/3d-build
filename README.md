@@ -1,6 +1,6 @@
 # 3D Build — Room Designer
 
-A browser-based 3D room designer. Furnish a 6 m × 5 m room with procedural
+A browser-based 3D room designer. Furnish a room with procedural
 3D furniture, drag pieces around, change wall colors, floors and lighting,
 and save or share your layout as JSON.
 
@@ -18,7 +18,10 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
   `Delete` removes, `Esc` deselects.
 - **Properties panel** — position X/Z sliders, rotation slider, color
   swatches for the selected item.
-- **Room customization** — 7 wall colors, 4 floor materials (light wood,
+- **Room customization** — 4 room sizes (Small 4 × 3.5 m, Medium 6 × 5 m,
+  Large 8 × 6 m, XL 10 × 7 m; walls, floor, window and camera reframe,
+  furniture is clamped inside the new walls, undoable and saved), 7 wall
+  colors, 4 floor materials (light wood,
   dark wood, tile, carpet), Day / Sunset / Night / Haunted Night lighting
   presets, floor lamp on/off, soft shadows toggle. The Haunted Night preset
   (violet moonlight + warm lamp glow) makes jack-o'-lantern faces glow.
@@ -56,6 +59,10 @@ become a bottom panel switched by tabs. Touch gestures:
   the Wardrobe from the catalog on desktop + mobile, checks placement,
   recolor, rotate, undo/redo and no console errors; writes
   `verify/wardrobe.png`).
+- Room size checks: `node scripts/room-size.mjs` (Playwright, 4 sizes on
+  desktop + mobile tap, checks rebuild, clamping, undo/redo, slider
+  ranges, save/load round-trip and invalid sizes; writes
+  `verify/room-size.png`).
 
 - [Three.js](https://threejs.org/) r160 via CDN import map
   (`three@0.160.0`, `OrbitControls` from `three/addons/`)

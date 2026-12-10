@@ -56,6 +56,7 @@
           <li>Press <kbd>R</kbd> to rotate the selected item 45&deg;.</li>
           <li>Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (or <kbd>Ctrl</kbd>+<kbd>Y</kbd>) to redo.</li>
           <li>Export PNG saves a screenshot of the room as an image file.</li>
+          <li>Change the room size under Properties &rarr; Room Size; furniture is kept inside the new walls.</li>
           <li>Click empty floor space to deselect.</li>
           <li>Scroll to zoom, right-drag to pan.</li>
           <li>On touch: one finger drags furniture, two fingers pinch to zoom and pan. Tap Move / Orbit (top right of the room) to make one finger orbit instead — useful when furniture fills the screen.</li>
@@ -96,6 +97,16 @@
 
       <section id="empty-sel" class="panel-section">
         <p class="panel-hint">No item selected. Click a piece of furniture in the room to edit it.</p>
+      </section>
+
+      <section class="panel-section">
+        <h3>Room Size</h3>
+        <div class="btn-row" id="room-size-options">
+          <button class="btn small" data-w="4" data-d="3.5" title="Small room, 4 by 3.5 meters">Small 4 × 3.5 m</button>
+          <button class="btn small active" data-w="6" data-d="5" title="Medium room, 6 by 5 meters">Medium 6 × 5 m</button>
+          <button class="btn small" data-w="8" data-d="6" title="Large room, 8 by 6 meters">Large 8 × 6 m</button>
+          <button class="btn small" data-w="10" data-d="7" title="Extra large room, 10 by 7 meters">XL 10 × 7 m</button>
+        </div>
       </section>
 
       <section class="panel-section">

@@ -5,7 +5,16 @@ import { FACTORIES, CATALOG } from './furniture.js';
 import { PRESETS } from './presets.js';
 import { makeWoodTexture, makeTileTexture } from './textures.js';
 
-const ROOM = { w: 6, d: 5, h: 2.8 };
+// Room size presets (width × depth in meters; height stays 2.8 m).
+// The room is rebuilt from these dimensions, so walls, floor, window,
+// shadow frustum and camera framing all follow the chosen size.
+const ROOM_SIZES = [
+  { name: 'Small', w: 4, d: 3.5 },
+  { name: 'Medium', w: 6, d: 5 },
+  { name: 'Large', w: 8, d: 6 },
+  { name: 'Extra Large', w: 10, d: 7 },
+];
+let ROOM = { w: 6, d: 5, h: 2.8 };
 const STORAGE_KEY = '3dbuild.layout.v1';
 
 const WALL_COLORS = [
@@ -138,53 +147,100 @@ sun.shadow.bias = -0.0004;
 scene.add(sun);
 
 // ---------- Room ----------
+// The whole room (walls, window, baseboards, floor) lives in one group so
+// a size change can tear it down and rebuild it from the new dimensions.
+// Shared materials (wallMat, whiteMat, floorMat) are never disposed here.
+const roomGroup = new THREE.Group();
+scene.add(roomGroup);
+
 const wallMat = new THREE.MeshStandardMaterial({ color: state.wallColor, roughness: 0.95 });
 const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
-
-function wallPiece(w, h, d, x, y, z, mat = wallMat) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  m.receiveShadow = true;
-  m.castShadow = true;
-  scene.add(m);
-  return m;
-}
-
-// Back wall (z = -2.5) with a window opening: x 0..1.6, y 0.9..2.1
-wallPiece(3.0, ROOM.h, 0.15, -1.5, ROOM.h / 2, -2.575);
-wallPiece(1.4, ROOM.h, 0.15, 2.3, ROOM.h / 2, -2.575);
-wallPiece(1.6, 0.9, 0.15, 0.8, 0.45, -2.575);
-wallPiece(1.6, 0.7, 0.15, 0.8, 2.45, -2.575);
-// Left wall (x = -3)
-wallPiece(0.15, ROOM.h, ROOM.d, -3.075, ROOM.h / 2, 0);
-// Window frame + glass
-wallPiece(0.07, 1.32, 0.08, -0.035, 1.5, -2.52, whiteMat);
-wallPiece(0.07, 1.32, 0.08, 1.635, 1.5, -2.52, whiteMat);
-wallPiece(1.74, 0.07, 0.08, 0.8, 2.135, -2.52, whiteMat);
-wallPiece(1.74, 0.07, 0.08, 0.8, 0.865, -2.52, whiteMat);
-wallPiece(0.05, 1.2, 0.05, 0.8, 1.5, -2.52, whiteMat);
-wallPiece(1.6, 0.05, 0.05, 0.8, 1.5, -2.52, whiteMat);
-const glass = new THREE.Mesh(
-  new THREE.PlaneGeometry(1.6, 1.2),
-  new THREE.MeshStandardMaterial({ color: 0xbfd9e8, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide }),
-);
-glass.position.set(0.8, 1.5, -2.55);
-scene.add(glass);
-// Baseboards
-wallPiece(6.0, 0.12, 0.025, 0, 0.06, -2.49, whiteMat);
-wallPiece(0.025, 0.12, 5.0, -2.99, 0.06, 0, whiteMat);
-
-// Floor (material swapped by setFloor)
 const floorTextures = {
   'light-wood': makeWoodTexture('#c8a06a'),
   'dark-wood': makeWoodTexture('#6b4a2f'),
   'tile': makeTileTexture('#dfe3e6'),
 };
 const floorMat = new THREE.MeshStandardMaterial({ map: floorTextures['light-wood'], roughness: 0.7 });
-const floor = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.1, 5.3), floorMat);
-floor.position.y = -0.05;
-floor.receiveShadow = true;
-scene.add(floor);
+const SHARED_ROOM_MATS = new Set([wallMat, whiteMat]);
+
+function wallPiece(w, h, d, x, y, z, mat = wallMat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  m.castShadow = true;
+  roomGroup.add(m);
+  return m;
+}
+
+function disposeRoomGroup() {
+  roomGroup.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m) => { if (!SHARED_ROOM_MATS.has(m) && m !== floorMat) m.dispose(); });
+  });
+  roomGroup.clear();
+}
+
+// Orbit target clamp, kept in step with the room size.
+const TARGET_MIN = new THREE.Vector3(-4, 0, -4);
+const TARGET_MAX = new THREE.Vector3(4, 2, 4);
+
+let floor = null;
+
+// Rebuild the room shell for the current ROOM dimensions. The window stays
+// on the back wall, its center scaling with the width (0.8 m at 6 m wide).
+// Called once at startup (after OrbitControls exists) and on every size change.
+function buildRoom() {
+  disposeRoomGroup();
+  const { w, d, h } = ROOM;
+  const cx = 0.8 * (w / 6);
+  const backZ = -d / 2 - 0.075;
+  const frameZ = backZ + 0.055;
+  // Back wall (z = -d/2) with a window opening: x cx±0.8, y 0.9..2.1
+  wallPiece(cx - 0.8 + w / 2, h, 0.15, (-w / 2 + cx - 0.8) / 2, h / 2, backZ);
+  wallPiece(w / 2 - (cx + 0.8), h, 0.15, (cx + 0.8 + w / 2) / 2, h / 2, backZ);
+  wallPiece(1.6, 0.9, 0.15, cx, 0.45, backZ);
+  wallPiece(1.6, h - 2.1, 0.15, cx, 2.1 + (h - 2.1) / 2, backZ);
+  // Left wall (x = -w/2)
+  wallPiece(0.15, h, d, -w / 2 - 0.075, h / 2, 0);
+  // Window frame + glass
+  wallPiece(0.07, 1.32, 0.08, cx - 0.835, 1.5, frameZ, whiteMat);
+  wallPiece(0.07, 1.32, 0.08, cx + 0.835, 1.5, frameZ, whiteMat);
+  wallPiece(1.74, 0.07, 0.08, cx, 2.135, frameZ, whiteMat);
+  wallPiece(1.74, 0.07, 0.08, cx, 0.865, frameZ, whiteMat);
+  wallPiece(0.05, 1.2, 0.05, cx, 1.5, frameZ, whiteMat);
+  wallPiece(1.6, 0.05, 0.05, cx, 1.5, frameZ, whiteMat);
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.6, 1.2),
+    new THREE.MeshStandardMaterial({ color: 0xbfd9e8, transparent: true, opacity: 0.3, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide }),
+  );
+  glass.position.set(cx, 1.5, backZ + 0.025);
+  roomGroup.add(glass);
+  // Baseboards
+  wallPiece(w, 0.12, 0.025, 0, 0.06, -d / 2 + 0.01, whiteMat);
+  wallPiece(0.025, 0.12, d, -w / 2 + 0.01, 0.06, 0, whiteMat);
+
+  // Floor (material swapped by setFloor)
+  floor = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.1, d + 0.3), floorMat);
+  floor.position.y = -0.05;
+  floor.receiveShadow = true;
+  roomGroup.add(floor);
+
+  // Shadow frustum, orbit limits and camera framing follow the room.
+  const ext = Math.max(w, d) / 2 + 1.5;
+  sun.shadow.camera.left = -ext; sun.shadow.camera.right = ext;
+  sun.shadow.camera.top = ext; sun.shadow.camera.bottom = -ext;
+  sun.shadow.camera.updateProjectionMatrix();
+  TARGET_MIN.set(-w / 2 - 1, 0, -d / 2 - 1);
+  TARGET_MAX.set(w / 2 + 1, 2, d / 2 + 1);
+  if (controls) {
+    controls.maxDistance = Math.max(14, Math.max(w, d) * 1.8);
+    controls.target.set(0, 0.2, -0.2);
+    camera.position.set(w * 0.9, 4.8, d * 1.4);
+    controls.update();
+  }
+}
 
 // ---------- Controls ----------
 // NOTE: pointer handlers are attached BEFORE OrbitControls is created so that
@@ -414,6 +470,10 @@ controls.maxDistance = 14;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.update();
 
+// Build the room shell now that OrbitControls exists (buildRoom also
+// frames the camera for the room size).
+buildRoom();
+
 // ---------- Selection ----------
 let selBox = null;
 function updateSelBox() {
@@ -586,6 +646,31 @@ function setFloor(key, silent = false) {
   if (!silent) saveToStorage();
 }
 
+// Resize the room to one of the ROOM_SIZES presets. The shell is rebuilt,
+// every piece of furniture is clamped inside the new walls (nothing is
+// deleted), the position sliders follow the new bounds, and the camera
+// reframes. Returns false when the size is unknown or already active.
+// Callers push history before calling, and must skip the call entirely
+// when the size is already active so no no-op undo step appears.
+function setRoomSize(w, d, silent = false) {
+  if (!ROOM_SIZES.some((s) => s.w === w && s.d === d)) return false;
+  if (ROOM.w === w && ROOM.d === d) return false;
+  ROOM = { w, d, h: ROOM.h };
+  buildRoom();
+  state.items.forEach(clampToRoom);
+  updateSelBox();
+  updateRoomSizeUI();
+  refreshItemPanel();
+  if (!silent) saveToStorage();
+  return true;
+}
+
+function updateRoomSizeUI() {
+  document.querySelectorAll('#room-size-options .btn').forEach((el) =>
+    el.classList.toggle('active',
+      parseFloat(el.dataset.w) === ROOM.w && parseFloat(el.dataset.d) === ROOM.d));
+}
+
 // Match one item's lamp (if it has one) to state.lampsOn. Also called for
 // every newly added item, so lamps added later follow the current setting.
 function applyLampState(it) {
@@ -654,6 +739,7 @@ function applyPreset(name, silent = false) {
 function serialize() {
   return {
     version: 1,
+    roomSize: { w: ROOM.w, d: ROOM.d },
     wallColor: state.wallColor,
     floor: state.floor,
     lighting: state.lighting,
@@ -688,6 +774,8 @@ function validateLayout(data) {
     if (it.color != null && !isHex(it.color)) fail(n + ' has an invalid color');
   });
   if (data.wallColor != null && !isHex(data.wallColor)) fail('invalid wall color');
+  if (data.roomSize != null && (typeof data.roomSize !== 'object' ||
+      !ROOM_SIZES.some((s) => s.w === data.roomSize.w && s.d === data.roomSize.d))) fail('unknown room size');
   if (data.floor != null && !FLOOR_KEYS.includes(data.floor)) fail('unknown floor type');
   if (data.lighting != null && !Object.hasOwn(LIGHTING, data.lighting)) fail('unknown lighting preset');
   if (data.lampsOn != null && typeof data.lampsOn !== 'boolean') fail('invalid lampsOn value');
@@ -697,6 +785,7 @@ function validateLayout(data) {
 function applyLayout(data) {
   validateLayout(data);
   clearAll(true);
+  if (data.roomSize) setRoomSize(data.roomSize.w, data.roomSize.d, true);
   if (data.wallColor) setWallColor(data.wallColor, true);
   if (data.floor) setFloor(data.floor, true);
   if (data.lighting) setLighting(data.lighting, true);
@@ -775,6 +864,9 @@ function refreshItemPanel() {
   const px = document.getElementById('pos-x');
   const pz = document.getElementById('pos-z');
   const rot = document.getElementById('rot-slider');
+  // Slider ranges follow the room size so an item can reach every wall.
+  px.min = -ROOM.w / 2; px.max = ROOM.w / 2;
+  pz.min = -ROOM.d / 2; pz.max = ROOM.d / 2;
   px.value = s.position.x.toFixed(2);
   pz.value = s.position.z.toFixed(2);
   const deg = ((Math.round(THREE.MathUtils.radToDeg(s.rotation.y)) % 360) + 360) % 360;
@@ -880,6 +972,13 @@ document.getElementById('btn-clear').addEventListener('click', () => {
   clearAll();
 });
 
+document.querySelectorAll('#room-size-options .btn').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const w = parseFloat(btn.dataset.w), d = parseFloat(btn.dataset.d);
+    if (ROOM.w === w && ROOM.d === d) return; // already this size: no history, no toast
+    pushHistory();
+    if (setRoomSize(w, d)) showToast(`Room resized to ${w} × ${d} m`);
+  }));
 document.querySelectorAll('#floor-options .btn').forEach((btn) =>
   btn.addEventListener('click', () => { pushHistory(); setFloor(btn.dataset.floor); }));
 document.querySelectorAll('#lighting-options .btn').forEach((btn) =>
@@ -947,6 +1046,7 @@ window.addEventListener('keydown', (e) => {
 setWallColor(state.wallColor, true);
 setFloor(state.floor, true);
 setLighting(state.lighting, true);
+updateRoomSizeUI();
 // The living-room preset is only for a first visit; a saved empty room stays empty.
 const saved = loadFromStorage();
 if (saved) {
@@ -959,13 +1059,11 @@ updateHistoryButtons();
 select(null);
 
 // Debug / verification handle (used by automated checks, not a UI feature).
-window.__3dbuild = { state, addItem, applyPreset, setLighting, setWallColor, setFloor, setLamps, select, serialize, pickAt, exportPNG, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
+window.__3dbuild = { state, addItem, applyPreset, applyLayout, setLighting, setWallColor, setFloor, setLamps, setRoomSize, ROOM_SIZES, select, serialize, pickAt, exportPNG, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, get roomSize() { return { w: ROOM.w, d: ROOM.d }; }, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
 
 // ---------- Render loop ----------
 // Panning moves the orbit target; keep it near the room and never below the
 // floor. With maxPolarAngle < 90° this keeps the camera above y = 0 too.
-const TARGET_MIN = new THREE.Vector3(-4, 0, -4);
-const TARGET_MAX = new THREE.Vector3(4, 2, 4);
 const panFix = new THREE.Vector3();
 
 renderer.setAnimationLoop(() => {
