@@ -32,6 +32,13 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
   (`3d-room-YYYYMMDD-HHmm.png`); the selection outline is hidden for the
   shot and the room is left untouched.
 - **Live item counter** in the toolbar.
+- **Help overlay & accessibility** — the Help button (or `?`) opens a modal
+  listing every keyboard shortcut and mouse/touch gesture (`Esc`, backdrop
+  click or `?` closes it, focus is trapped inside and returned on close).
+  Option buttons and color swatches expose `aria-pressed`, catalog items and
+  swatches have descriptive labels, sliders have real `<label>`s, toasts are
+  announced via an `aria-live` region, keyboard focus is always visible, and
+  `prefers-reduced-motion` disables transitions.
 
 ## Mobile touch
 
@@ -63,6 +70,10 @@ become a bottom panel switched by tabs. Touch gestures:
   desktop + mobile tap, checks rebuild, clamping, undo/redo, slider
   ranges, save/load round-trip and invalid sizes; writes
   `verify/room-size.png`).
+- Help/accessibility checks: `node scripts/help-accessibility.mjs`
+  (Playwright, Help button + `?`/`Esc`/backdrop close, focus trap and
+  return, shortcuts suspended while open, `aria-pressed`/`aria-selected`
+  sync, labels, mobile tap; writes `verify/help-overlay.png`).
 
 - [Three.js](https://threejs.org/) r160 via CDN import map
   (`three@0.160.0`, `OrbitControls` from `three/addons/`)

@@ -281,8 +281,11 @@ function setOrbitMode(on) {
 // Catalog / Properties tabs (#mobile-panel-tabs). Desktop is unaffected:
 // the tabs are hidden there and both panels stay visible.
 function switchMobilePanel(name) {
-  document.querySelectorAll('#mobile-panel-tabs .tab-btn').forEach((b) =>
-    b.classList.toggle('active', b.dataset.panel === name));
+  document.querySelectorAll('#mobile-panel-tabs .tab-btn').forEach((b) => {
+    const on = b.dataset.panel === name;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
   document.getElementById('catalog-panel').classList.toggle('mobile-active', name === 'catalog');
   document.getElementById('props-panel').classList.toggle('mobile-active', name === 'props');
 }
@@ -624,8 +627,11 @@ function updateCount() {
 function setWallColor(hex, silent = false) {
   state.wallColor = hex;
   wallMat.color.set(hex);
-  document.querySelectorAll('#wall-colors .swatch').forEach((el) =>
-    el.classList.toggle('active', el.dataset.hex === hex));
+  document.querySelectorAll('#wall-colors .swatch').forEach((el) => {
+    const on = el.dataset.hex === hex;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
   if (!silent) saveToStorage();
 }
 
@@ -641,8 +647,11 @@ function setFloor(key, silent = false) {
     floorMat.roughness = key === 'tile' ? 0.35 : 0.7;
   }
   floorMat.needsUpdate = true;
-  document.querySelectorAll('#floor-options .btn').forEach((el) =>
-    el.classList.toggle('active', el.dataset.floor === key));
+  document.querySelectorAll('#floor-options .btn').forEach((el) => {
+    const on = el.dataset.floor === key;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
   if (!silent) saveToStorage();
 }
 
@@ -666,9 +675,11 @@ function setRoomSize(w, d, silent = false) {
 }
 
 function updateRoomSizeUI() {
-  document.querySelectorAll('#room-size-options .btn').forEach((el) =>
-    el.classList.toggle('active',
-      parseFloat(el.dataset.w) === ROOM.w && parseFloat(el.dataset.d) === ROOM.d));
+  document.querySelectorAll('#room-size-options .btn').forEach((el) => {
+    const on = parseFloat(el.dataset.w) === ROOM.w && parseFloat(el.dataset.d) === ROOM.d;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
 }
 
 // Match one item's lamp (if it has one) to state.lampsOn. Also called for
@@ -718,8 +729,11 @@ function setLighting(key, silent = false) {
   sun.intensity = p.sunI;
   sun.position.set(...p.sunPos);
   renderer.toneMappingExposure = p.exposure;
-  document.querySelectorAll('#lighting-options .btn').forEach((el) =>
-    el.classList.toggle('active', el.dataset.light === key));
+  document.querySelectorAll('#lighting-options .btn').forEach((el) => {
+    const on = el.dataset.light === key;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
   setLamps(p.lamps, true);
   setPumpkinGlow(!!p.pumpkinGlow);
   if (!silent) saveToStorage();
@@ -874,25 +888,36 @@ function refreshItemPanel() {
   document.getElementById('pos-x-val').textContent = s.position.x.toFixed(2);
   document.getElementById('pos-z-val').textContent = s.position.z.toFixed(2);
   document.getElementById('rot-val').textContent = deg + '°';
-  document.querySelectorAll('#item-colors .swatch').forEach((el) =>
-    el.classList.toggle('active', s.userData.color === el.dataset.hex));
+  document.querySelectorAll('#item-colors .swatch').forEach((el) => {
+    const on = s.userData.color === el.dataset.hex;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
 }
 
+// colors: [{ hex, label }] — label is what a screen reader announces
+// (a bare hex code says nothing about which color it is).
 function buildSwatches(containerId, colors, onPick) {
   const c = document.getElementById(containerId);
-  colors.forEach((hex) => {
+  colors.forEach(({ hex, label }) => {
     const b = document.createElement('button');
     b.className = 'swatch';
     b.style.background = hex;
     b.dataset.hex = hex;
-    b.title = hex;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => onPick(hex, b));
     c.appendChild(b);
   });
 }
 
-buildSwatches('wall-colors', WALL_COLORS.map((w) => w.hex), (hex) => { pushHistory(); setWallColor(hex); });
-buildSwatches('item-colors', ITEM_COLORS, (hex) => {
+buildSwatches('wall-colors',
+  WALL_COLORS.map((w) => ({ hex: w.hex, label: 'Wall color ' + w.name })),
+  (hex) => { pushHistory(); setWallColor(hex); });
+buildSwatches('item-colors',
+  ITEM_COLORS.map((hex) => ({ hex, label: 'Item color ' + hex })),
+  (hex) => {
   if (!state.selected) return;
   pushHistory();
   applyColorToGroup(state.selected, hex);
@@ -905,7 +930,8 @@ const catalogGrid = document.getElementById('catalog-grid');
 CATALOG.forEach((entry) => {
   const btn = document.createElement('button');
   btn.className = 'catalog-item';
-  btn.innerHTML = `<span class="thumb" style="background:${entry.color}">${entry.name[0]}</span>
+  btn.setAttribute('aria-label', `Add ${entry.name} (${entry.dims}) to the room`);
+  btn.innerHTML = `<span class="thumb" aria-hidden="true" style="background:${entry.color}">${entry.name[0]}</span>
     <span class="name">${entry.name}</span><br><span class="dims">${entry.dims}</span>`;
   btn.addEventListener('click', () => {
     const factory = FACTORIES[entry.type];
@@ -918,6 +944,48 @@ CATALOG.forEach((entry) => {
     if (item) { select(item); showToast(entry.name + ' added'); }
   });
   catalogGrid.appendChild(btn);
+});
+
+// ---------- Help overlay ----------
+// Modal dialog listing shortcuts and gestures. Opening moves focus to the
+// Close button, Tab is trapped inside, Esc / backdrop click / "?" close it,
+// and focus returns to the Help button. While it is open the room shortcuts
+// (R, Delete, undo…) are suspended so nothing changes behind the dialog.
+let helpOpen = false;
+let helpReturnFocus = null;
+
+function openHelp() {
+  if (helpOpen) return;
+  helpOpen = true;
+  helpReturnFocus = document.activeElement;
+  document.getElementById('help-overlay').classList.remove('hidden');
+  document.getElementById('btn-help').setAttribute('aria-expanded', 'true');
+  document.getElementById('btn-help-close').focus();
+}
+
+function closeHelp() {
+  if (!helpOpen) return;
+  helpOpen = false;
+  document.getElementById('help-overlay').classList.add('hidden');
+  document.getElementById('btn-help').setAttribute('aria-expanded', 'false');
+  const back = (helpReturnFocus && document.contains(helpReturnFocus))
+    ? helpReturnFocus : document.getElementById('btn-help');
+  helpReturnFocus = null;
+  back.focus();
+}
+
+document.getElementById('btn-help').addEventListener('click', openHelp);
+document.getElementById('btn-help-close').addEventListener('click', closeHelp);
+document.getElementById('help-overlay').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeHelp(); // backdrop only, not the dialog
+});
+document.getElementById('help-overlay').addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const focusables = [...e.currentTarget.querySelectorAll('button:not([disabled])')];
+  if (!focusables.length) return;
+  const first = focusables[0], last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
 
 // ---------- Toolbar wiring ----------
@@ -1027,6 +1095,17 @@ window.addEventListener('keydown', (e) => {
   const typing = t && (t.tagName === 'TEXTAREA' || t.isContentEditable ||
     (t.tagName === 'INPUT' && !['range', 'checkbox', 'file', 'button'].includes(t.type)));
   if (typing) return;
+  if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    if (helpOpen) closeHelp(); else openHelp();
+    return;
+  }
+  if (helpOpen) {
+    // Modal: Esc closes the dialog instead of deselecting; every other
+    // room shortcut waits until the dialog is gone.
+    if (e.key === 'Escape') closeHelp();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && !e.altKey) {
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
@@ -1059,7 +1138,7 @@ updateHistoryButtons();
 select(null);
 
 // Debug / verification handle (used by automated checks, not a UI feature).
-window.__3dbuild = { state, addItem, applyPreset, applyLayout, setLighting, setWallColor, setFloor, setLamps, setRoomSize, ROOM_SIZES, select, serialize, pickAt, exportPNG, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, get roomSize() { return { w: ROOM.w, d: ROOM.d }; }, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
+window.__3dbuild = { state, addItem, applyPreset, applyLayout, setLighting, setWallColor, setFloor, setLamps, setRoomSize, ROOM_SIZES, select, serialize, pickAt, exportPNG, scene, camera, renderer, controls, setOrbitMode, switchMobilePanel, undo, redo, openHelp, closeHelp, get helpOpen() { return helpOpen; }, get roomSize() { return { w: ROOM.w, d: ROOM.d }; }, get undoDepth() { return undoStack.length; }, get redoDepth() { return redoStack.length; }, get orbitMode() { return orbitMode; } };
 
 // ---------- Render loop ----------
 // Panning moves the orbit target; keep it near the room and never below the

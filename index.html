@@ -41,6 +41,7 @@
     </div>
     <div class="toolbar-group">
       <span class="count-badge" id="item-count" title="Furniture items in the room">Items: 0</span>
+      <button class="btn" id="btn-help" aria-haspopup="dialog" aria-controls="help-overlay" aria-expanded="false" title="Help and keyboard shortcuts (press ?)">Help</button>
     </div>
   </header>
 
@@ -60,14 +61,15 @@
           <li>Click empty floor space to deselect.</li>
           <li>Scroll to zoom, right-drag to pan.</li>
           <li>On touch: one finger drags furniture, two fingers pinch to zoom and pan. Tap Move / Orbit (top right of the room) to make one finger orbit instead — useful when furniture fills the screen.</li>
+          <li>Press <kbd>?</kbd> (or the Help button) for all shortcuts and gestures.</li>
         </ul>
       </div>
     </aside>
 
     <main id="viewport">
-      <canvas id="scene-canvas"></canvas>
+      <canvas id="scene-canvas" role="img" aria-label="3D room. Drag furniture to move it, drag empty space to orbit the camera, scroll to zoom. Press question mark for help and keyboard shortcuts."></canvas>
       <button id="btn-orbit-mode" class="touch-mode-btn" aria-pressed="false" title="Switch one-finger touch between moving furniture and orbiting the camera">Move</button>
-      <div id="toast" class="hidden"></div>
+      <div id="toast" class="hidden" role="status" aria-live="polite"></div>
     </main>
 
     <div id="mobile-panel-tabs" role="tablist" aria-label="Panels">
@@ -85,14 +87,14 @@
           <button class="btn small" id="btn-duplicate" title="Duplicate this item">Duplicate</button>
           <button class="btn small danger" id="btn-delete" title="Delete this item">Delete</button>
         </div>
-        <label class="field-label">Position X <span class="field-value" id="pos-x-val">0.00</span> m</label>
+        <label class="field-label" for="pos-x">Position X <span class="field-value" id="pos-x-val">0.00</span> m</label>
         <input type="range" id="pos-x" min="-3" max="3" step="0.05" value="0">
-        <label class="field-label">Position Z <span class="field-value" id="pos-z-val">0.00</span> m</label>
+        <label class="field-label" for="pos-z">Position Z <span class="field-value" id="pos-z-val">0.00</span> m</label>
         <input type="range" id="pos-z" min="-2.5" max="2.5" step="0.05" value="0">
-        <label class="field-label">Rotation <span class="field-value" id="rot-val">0&deg;</span></label>
+        <label class="field-label" for="rot-slider">Rotation <span class="field-value" id="rot-val">0&deg;</span></label>
         <input type="range" id="rot-slider" min="0" max="315" step="45" value="0">
-        <label class="field-label">Color</label>
-        <div class="swatches" id="item-colors"></div>
+        <span class="field-label" id="item-colors-label">Color</span>
+        <div class="swatches" id="item-colors" role="group" aria-labelledby="item-colors-label"></div>
       </section>
 
       <section id="empty-sel" class="panel-section">
@@ -100,8 +102,8 @@
       </section>
 
       <section class="panel-section">
-        <h3>Room Size</h3>
-        <div class="btn-row" id="room-size-options">
+        <h3 id="room-size-label">Room Size</h3>
+        <div class="btn-row" id="room-size-options" role="group" aria-labelledby="room-size-label">
           <button class="btn small" data-w="4" data-d="3.5" title="Small room, 4 by 3.5 meters">Small 4 × 3.5 m</button>
           <button class="btn small active" data-w="6" data-d="5" title="Medium room, 6 by 5 meters">Medium 6 × 5 m</button>
           <button class="btn small" data-w="8" data-d="6" title="Large room, 8 by 6 meters">Large 8 × 6 m</button>
@@ -110,13 +112,13 @@
       </section>
 
       <section class="panel-section">
-        <h3>Wall Color</h3>
-        <div class="swatches" id="wall-colors"></div>
+        <h3 id="wall-colors-label">Wall Color</h3>
+        <div class="swatches" id="wall-colors" role="group" aria-labelledby="wall-colors-label"></div>
       </section>
 
       <section class="panel-section">
-        <h3>Floor</h3>
-        <div class="btn-row" id="floor-options">
+        <h3 id="floor-label">Floor</h3>
+        <div class="btn-row" id="floor-options" role="group" aria-labelledby="floor-label">
           <button class="btn small" data-floor="light-wood">Light Wood</button>
           <button class="btn small" data-floor="dark-wood">Dark Wood</button>
           <button class="btn small" data-floor="tile">Tile</button>
@@ -125,8 +127,8 @@
       </section>
 
       <section class="panel-section">
-        <h3>Lighting</h3>
-        <div class="btn-row" id="lighting-options">
+        <h3 id="lighting-label">Lighting</h3>
+        <div class="btn-row" id="lighting-options" role="group" aria-labelledby="lighting-label">
           <button class="btn small" data-light="day">Day</button>
           <button class="btn small" data-light="sunset">Sunset</button>
           <button class="btn small" data-light="night">Night</button>
@@ -143,8 +145,46 @@
   </div>
 
   <footer id="helpbar">
-    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redoes &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans &middot; Touch: 1 finger moves, 2 fingers pinch &amp; pan, Move/Orbit switches 1-finger mode</span>
+    <span>Drag furniture to move it &middot; <kbd>R</kbd> rotates 45&deg; &middot; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> redoes &middot; Click empty space to deselect &middot; Left-drag orbits, scroll zooms, right-drag pans &middot; Touch: 1 finger moves, 2 fingers pinch &amp; pan, Move/Orbit switches 1-finger mode &middot; <kbd>?</kbd> help</span>
   </footer>
+
+  <div id="help-overlay" class="hidden">
+    <div class="help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="help-head">
+        <h2 id="help-title">Help &amp; shortcuts</h2>
+        <button class="btn small" id="btn-help-close" aria-label="Close help">Close</button>
+      </div>
+      <h3>Keyboard</h3>
+      <table class="help-table">
+        <tr><td><kbd>R</kbd></td><td>Rotate the selected item 45&deg;</td></tr>
+        <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete the selected item</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Deselect (or close this help)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo the last change</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Redo</td></tr>
+        <tr><td><kbd>?</kbd></td><td>Open or close this help</td></tr>
+        <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Move between controls; arrow keys adjust a focused slider</td></tr>
+      </table>
+      <h3>Mouse</h3>
+      <ul class="help-list">
+        <li>Drag a piece of furniture to move it on the floor.</li>
+        <li>Drag empty space to orbit the camera; scroll to zoom; right-drag to pan.</li>
+        <li>Click empty space to deselect.</li>
+        <li>Click a catalog item to add it, then edit it under Properties (position, rotation, color).</li>
+      </ul>
+      <h3>Touch</h3>
+      <ul class="help-list">
+        <li>One finger on furniture drags it (Move mode); one finger on empty floor orbits.</li>
+        <li>Tap an item to select it; tap empty floor to deselect.</li>
+        <li>Two fingers pinch to zoom and drag to pan.</li>
+        <li>The Move / Orbit button (top right of the room) makes one finger always orbit; a tap still selects.</li>
+      </ul>
+      <h3>Good to know</h3>
+      <ul class="help-list">
+        <li>Layouts, room size, wall color, floor and lighting live in the toolbar and Properties panel — every change can be undone.</li>
+        <li>Your layout auto-saves in this browser; Export JSON / PNG downloads a copy, Import JSON loads one back.</li>
+      </ul>
+    </div>
+  </div>
 
   <script type="module" src="js/main.js"></script>
 </body>
