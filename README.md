@@ -4,6 +4,10 @@ A browser-based 3D room designer. Furnish a room with procedural
 3D furniture, drag pieces around, change wall colors, floors and lighting,
 and save or share your layout as JSON.
 
+**▶ Live demo: https://sunkaiyang-m.github.io/3d-build/**
+
+![3D Build — the Living Room layout in a Medium (6 × 5 m) room](docs/screenshot.png)
+
 Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
 
 ## Features
@@ -16,6 +20,11 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
   (clamped inside the room, orbit disabled while dragging).
 - **Rotate / duplicate / delete** — 45° steps, `R` key rotates,
   `Delete` removes, `Esc` deselects.
+- **Undo / redo** — toolbar buttons or `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
+  (⌘ works too), up to 50 steps. Covers adding, deleting, duplicating,
+  dragging, rotating, sliders, colors, wall/floor/lighting changes, room
+  size, presets, Clear All, Load and Import; a new change clears the redo
+  stack, and gestures that change nothing don't create an undo step.
 - **Properties panel** — position X/Z sliders, rotation slider, color
   swatches for the selected item.
 - **Room customization** — 4 room sizes (Small 4 × 3.5 m, Medium 6 × 5 m,
@@ -40,6 +49,21 @@ Built for **Kiroween 2026** (Kiro hackathon, Devpost) as a solo entry.
   announced via an `aria-live` region, keyboard focus is always visible, and
   `prefers-reduced-motion` disables transitions.
 
+## Keyboard & mouse
+
+| Input | Action |
+|---|---|
+| Click furniture / drag | Select / move it across the floor |
+| Click empty space | Deselect |
+| Left-drag empty space | Orbit the camera |
+| Scroll wheel | Zoom |
+| Right-drag | Pan |
+| `R` | Rotate selected item 45° |
+| `Delete` / `Backspace` | Delete selected item |
+| `Esc` | Deselect (or close the Help overlay) |
+| `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Undo / redo (⌘ works too) |
+| `?` | Open / close the Help overlay |
+
 ## Mobile touch
 
 On a phone the room fills the screen and the Catalog / Properties panels
@@ -55,25 +79,8 @@ become a bottom panel switched by tabs. Touch gestures:
 - **Tap** — selects an item (and opens its Properties panel on a phone);
   tap empty floor to deselect.
 - All buttons, swatches and sliders are at least 44 px on touch screens.
-- Mobile checks: `node scripts/mobile-touch.mjs` (Playwright, 390x844 touch
-  context + desktop mouse regression; writes screenshots to `verify/`).
-- Undo/redo checks: `node scripts/undo-redo.mjs` (Playwright, desktop +
-  mobile tap undo; writes `verify/undo-redo.png`).
-- PNG export checks: `node scripts/export-png.mjs` (Playwright, desktop +
-  mobile tap export, validates the downloaded PNG; writes
-  `verify/export-png.png`).
-- New furniture checks: `node scripts/new-furniture.mjs` (Playwright, adds
-  the Wardrobe from the catalog on desktop + mobile, checks placement,
-  recolor, rotate, undo/redo and no console errors; writes
-  `verify/wardrobe.png`).
-- Room size checks: `node scripts/room-size.mjs` (Playwright, 4 sizes on
-  desktop + mobile tap, checks rebuild, clamping, undo/redo, slider
-  ranges, save/load round-trip and invalid sizes; writes
-  `verify/room-size.png`).
-- Help/accessibility checks: `node scripts/help-accessibility.mjs`
-  (Playwright, Help button + `?`/`Esc`/backdrop close, focus trap and
-  return, shortcuts suspended while open, `aria-pressed`/`aria-selected`
-  sync, labels, mobile tap; writes `verify/help-overlay.png`).
+
+## Tech stack
 
 - [Three.js](https://threejs.org/) r160 via CDN import map
   (`three@0.160.0`, `OrbitControls` from `three/addons/`)
@@ -94,6 +101,24 @@ Then open http://localhost:8000 in Chrome (or any modern browser).
 
 It is plain static files — copy the whole folder to GitHub Pages, Netlify,
 Vercel, or any static host. No build step, no environment variables.
+(The live demo above is GitHub Pages serving this repo's `main` branch.)
+
+## Verification
+
+Playwright checks drive the real UI in desktop and mobile-touch contexts,
+print PASS/FAIL per check, exit non-zero on any failure, and write
+screenshots to `verify/` (gitignored). They need `npm install` once
+(Playwright is the only dev dependency; the app itself has no build step).
+
+```bash
+node scripts/mobile-touch.mjs        # touch drag, pinch zoom, tap select
+node scripts/undo-redo.mjs           # buttons + shortcuts, desktop + mobile
+node scripts/export-png.mjs          # real download, validates the PNG
+node scripts/new-furniture.mjs       # Wardrobe: add, recolor, rotate, undo
+node scripts/new-layout-preset.mjs   # Dining Room preset, undo/redo
+node scripts/room-size.mjs           # 4 sizes, clamping, save/load, invalid
+node scripts/help-accessibility.mjs  # Help overlay, focus trap, aria wiring
+```
 
 ## Kiro usage
 
@@ -118,6 +143,10 @@ js/
   furniture.js   # procedural furniture factories + catalog metadata
   presets.js     # living / bedroom / office / dining layouts
   textures.js    # procedural wood + tile canvas textures
+docs/
+  screenshot.png # README hero image
+scripts/         # Playwright verification checks (see above)
+demo-video/      # demo recording + Playwright recorder script
 .kiro/
   specs/3d-room-designer/  # requirements.md, design.md, tasks.md
   steering/product.md
